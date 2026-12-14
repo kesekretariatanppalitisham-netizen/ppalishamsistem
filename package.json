@@ -1,0 +1,8 @@
+{
+  "name": "app-pp-alitisham",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi Pondok Pesantren Al I'tisham — persuratan, subsidi & beasiswa, program kerja (Vercel + Supabase)",
+  "engines": { "node": "22.x" },
+  "scripts": {}
+}
