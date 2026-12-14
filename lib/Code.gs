@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.2';
+const VERSI = 'PPAI-1.3';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -208,6 +208,7 @@ const AKSI = {
   riwayatImpor:      { peran: ['Admin'], f: riwayatImpor_ },
   hapusImpor:        { peran: ['Admin'], tulis: true, f: hapusImpor_ },
   hapusPengajuan:    { peran: ['Admin'], tulis: true, f: hapusPengajuan_ },
+  hapusData:         { peran: ['Admin'], tulis: true, f: hapusData_ },
 
   // Santri
   daftarSantri:      { peran: ['Admin', 'Petugas Beasiswa', 'Pimpinan', 'Sekretaris'], f: daftarSantri_ },
@@ -1518,6 +1519,71 @@ function imporLama_(d, u) {
   return { pesan: n + ' baris diimpor' + (lewat ? ', ' + lewat + ' dilewati (kosong/ganda)' : '') + (baruSantri.length ? '; ' + baruSantri.length + ' santri baru dibuat' : '') + '. Bila keliru, hapus lewat Riwayat impor.', riwayat: riwayatImpor_({}, u), state: state_(u) };
 }
 
+
+/* ---------- Hapus data yang salah input (Admin) ----------
+ * Data yang sudah dipakai data lain tidak dihapus agar riwayat tetap utuh; Admin diarahkan untuk menonaktifkannya.
+ * Berkas unggahan ikut dijadwalkan terhapus (dibersihkan cron harian dari penyimpanan). */
+function jadwalHapusBerkas_(pemilik, id) {
+  const hari = hariIni_();
+  const daftar = baca_('Berkas').filter(function (b) { return pemilik.indexOf(b.Pemilik) >= 0 && b.PemilikID === id; });
+  daftar.forEach(function (b) { b.HapusSetelah = hari; b.PemilikID = 'dihapus:' + b.PemilikID; });
+  tulisBanyak_('Berkas', daftar, []);
+  return daftar.length;
+}
+
+function hapusData_(d, u) {
+  const jenis = teks_(d.jenis), id = teks_(d.ID);
+  const pakai = function (sheet, kolom) { return baca_(sheet).filter(function (r) { return r[kolom] === id; }).length; };
+  let ket = '', hasil = {};
+  if (jenis === 'santri') {
+    const s = cari_('Santri', id);
+    const n = pakai('Pengajuan', 'SantriID');
+    if (n) throw galat_(s.Nama + ' sudah punya ' + n + ' pengajuan. Hapus pengajuannya dulu, atau ubah status santri menjadi Keluar/Lulus.');
+    hapusBanyak_('WaliSantri', baca_('WaliSantri').filter(function (w) { return w.SantriID === id; }));
+    hapus_('Santri', s._row); ket = s.Nama + ' (' + (s.NIS || '-') + ')';
+  } else if (jenis === 'jenisSurat') {
+    const j = cari_('JenisSurat', id);
+    if (j.Kode === 'KEP.BSW') throw galat_('Jenis surat ini dipakai untuk nomor SK subsidi, tidak dapat dihapus.');
+    const n = pakai('SuratKeluar', 'JenisID');
+    if (n) throw galat_('Jenis surat ini sudah dipakai ' + n + ' surat. Nonaktifkan saja.');
+    hapus_('JenisSurat', j._row); ket = j.Nama;
+  } else if (jenis === 'jenisBantuan') {
+    const j = cari_('JenisBantuan', id);
+    const n = pakai('Pengajuan', 'JenisID');
+    if (n) throw galat_('Jenis bantuan ini sudah dipakai ' + n + ' pengajuan. Ubah statusnya menjadi Ditutup saja.');
+    hapus_('JenisBantuan', j._row); ket = j.Nama;
+  } else if (jenis === 'periode') {
+    const p = cari_('Periode', id);
+    if (p.Aktif === 'Ya') throw galat_('Periode aktif tidak dapat dihapus. Jadikan periode lain aktif lebih dulu.');
+    const n = pakai('Pengajuan', 'PeriodeID');
+    if (n) throw galat_('Periode ini sudah berisi ' + n + ' pengajuan.');
+    hapus_('Periode', p._row); ket = p.TahunPelajaran;
+  } else if (jenis === 'suratMasuk') {
+    const x = cari_('SuratMasuk', id);
+    hapusBanyak_('Disposisi', baca_('Disposisi').filter(function (y) { return y.SuratID === id; }));
+    jadwalHapusBerkas_(['surat-masuk'], id);
+    hapus_('SuratMasuk', cari_('SuratMasuk', id)._row); ket = x.NoAgenda + ' · ' + x.Perihal;
+    hasil.surat = daftarSurat_({}, u);
+  } else if (jenis === 'suratKeluar') {
+    const x = cari_('SuratKeluar', id);
+    if (x.NoUrut) throw galat_('Surat ini sudah mendapat nomor ' + x.Nomor + ' dari aplikasi; gunakan Batalkan agar nomornya tetap tercatat.');
+    jadwalHapusBerkas_(['surat'], id);
+    hapus_('SuratKeluar', cari_('SuratKeluar', id)._row); ket = (x.Nomor || 'tanpa nomor') + ' · ' + x.Perihal;
+    hasil.surat = daftarSurat_({}, u);
+  } else if (jenis === 'user') {
+    const x = cari_('Users', id);
+    if (x.ID === u.ID) throw galat_('Tidak dapat menghapus akun sendiri.');
+    if (/Admin/.test(x.Peran) && baca_('Users').filter(function (y) { return /Admin/.test(y.Peran) && y.Aktif === 'Ya'; }).length < 2) throw galat_('Ini satu-satunya Admin aktif.');
+    const n = pakai('Pengajuan', 'WaliID') + pakai('SuratKeluar', 'PengonsepID') + pakai('Disposisi', 'DariID') + pakai('Disposisi', 'KepadaID');
+    if (n) throw galat_(x.Nama + ' sudah tercatat di ' + n + ' pengajuan/surat/disposisi. Ubah statusnya menjadi Nonaktif agar tidak bisa masuk lagi.');
+    hapusBanyak_('WaliSantri', baca_('WaliSantri').filter(function (w) { return w.WaliID === id; }));
+    hapusBanyak_('Notifikasi', baca_('Notifikasi').filter(function (w) { return w.UserID === id; }));
+    hapus_('Users', cari_('Users', id)._row); ket = x.Nama + ' (' + x.Username + ')';
+  } else throw galat_('Jenis data tidak dikenal.');
+  catat_(u, 'Hapus data', jenis, ket);
+  hasil.state = state_(u); hasil.pesan = 'Dihapus: ' + ket;
+  return hasil;
+}
 
 /* ---------- Riwayat & pembatalan impor ---------- */
 const LABEL_IMPOR = { formulir: 'Jawaban Google Form', penerima: 'Penerima & SK lama', suratMasuk: 'Buku agenda surat masuk', suratKeluar: 'Buku agenda surat keluar' };

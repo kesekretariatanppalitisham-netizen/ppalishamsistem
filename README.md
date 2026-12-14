@@ -62,6 +62,8 @@ Username **admin**, password **alitisham123** → langsung diminta membuat passw
    Setelah ditempel, **periksa tabel pratinjau** (sel merah = kosong). Bila terlanjur salah, buka **Riwayat impor** di halaman yang sama
    → **Hapus hasil impor ini** (santri & periode yang dibuat impor itu ikut terhapus bila tidak dipakai data lain).
    Pengajuan satuan yang salah input bisa dihapus Admin dari halaman detail pengajuan; SK yang diterbitkan aplikasi tidak bisa dihapus.
+   Data lain yang salah input (santri, akun, surat masuk/keluar, periode, jenis bantuan, jenis surat, bidang) dihapus Admin lewat tombol
+   **Hapus** di formulir **Ubah** masing-masing. Data yang sudah dipakai data lain tidak bisa dihapus; nonaktifkan saja.
 8. **Pengaturan → Periode & jenis bantuan**: isi **syahriyah normal per jenjang**, masa pengajuan, lalu **Dibuka**.
 9. Bagikan alamat aplikasi ke wali santri: mereka **Daftar wali santri** dengan nomor HP → Admin menyetujui di **Pengguna & Wali**
    (santri dicocokkan otomatis dari nama/NIS) → tombol WA untuk mengabari wali.

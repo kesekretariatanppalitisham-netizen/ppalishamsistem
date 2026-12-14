@@ -271,6 +271,16 @@ function bukaModal(html, siap) {
 }
 function tutupModal() { if (S.modalWajib) return; el('modal').classList.add('sembunyi'); el('modalIsi').innerHTML = ''; }
 el('modal').addEventListener('mousedown', function (e) { if (e.target === el('modal')) tutupModal(); });
+function tombolHapus(x) { return x && x.ID && punya('Admin') ? '<button class="btnM" id="hpsData" style="margin-right:auto">Hapus</button>' : ''; }
+/** Tombol Hapus di dalam formulir ubah (khusus Admin). */
+function pasangHapus(jenis, x, nama, setelah) {
+  if (!el('hpsData')) return;
+  el('hpsData').onclick = function () {
+    konfirmasi('Hapus <b>' + h(nama) + '</b> secara permanen? Gunakan untuk data yang salah input. Tindakan ini tercatat di log.', function () {
+      api('hapusData', { jenis: jenis, ID: x.ID }).then(function (r) { if (r.state) terapkan(r.state); if (r.surat) S.cache.surat = r.surat; toast(r.pesan); setelah(r); }).catch(function (e) { toast(e.message, true); });
+    }, 'Hapus', true);
+  };
+}
 function konfirmasi(teks, lanjut, label, bahaya) {
   bukaModal('<h3>Konfirmasi</h3><p>' + teks + '</p><div class="aksi"><button class="btn2" id="kfB">Batal</button><button class="' + (bahaya ? 'btnM' : 'btn') + '" id="kfY">' + (label || 'Ya, lanjutkan') + '</button></div>', function () {
     el('kfB').onclick = tutupModal; el('kfY').onclick = function () { tutupModal(); lanjut(); };
@@ -1257,7 +1267,8 @@ function formSM(x) {
     '<div class="medan"><label for="smTt">Tanggal diterima</label><input id="smTt" type="date" value="' + h(x.TanggalTerima) + '"></div>' +
     '<div class="medan"><label for="smKat">Kategori</label><select id="smKat">' + kat.map(function (k) { return '<option' + (k === x.Kategori ? ' selected' : '') + '>' + h(k) + '</option>'; }).join('') + '</select></div>' +
     (x.ID ? '' : '<div class="medan" style="grid-column:1/-1"><label for="smFile">Pindaian / foto surat</label><input id="smFile" type="file" accept="image/*,application/pdf"></div>') +
-    '</div><div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="smSimpan">Simpan</button></div>', function () {
+    '</div><div class="aksi">' + tombolHapus(x) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="smSimpan">Simpan</button></div>', function () {
+    pasangHapus('suratMasuk', x, 'surat masuk ' + (x.NoAgenda || '') + ' · ' + (x.Perihal || ''), function () { HAL['surat-masuk'](); });
     el('smSimpan').onclick = function () {
       const file = el('smFile') && el('smFile').files[0];
       api('simpanSuratMasuk', { ID: x.ID, Perihal: el('smPer').value, Pengirim: el('smPeng').value, NomorSurat: el('smNo').value, TanggalSurat: el('smTs').value, TanggalTerima: el('smTt').value, Kategori: el('smKat').value })
@@ -1338,7 +1349,8 @@ function formSK(x) {
     '<div class="medan"><label for="skT">Kepada</label><input id="skT" value="' + h(x.Tujuan) + '"></div>' +
     '<div class="medan"><label for="skB">Bidang</label><select id="skB"><option value="">—</option>' + S.st.bidang.map(function (b) { return '<option value="' + b.ID + '"' + (b.ID === x.BidangID ? ' selected' : '') + '>' + h(b.Nama) + '</option>'; }).join('') + '</select></div>' +
     (x.ID ? '' : '<div class="medan" style="grid-column:1/-1"><label for="skF">Berkas konsep (PDF dari Word)</label><input id="skF" type="file" accept="application/pdf,image/*"></div>') +
-    '</div><div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="skS">Simpan</button></div>', function () {
+    '</div><div class="aksi">' + tombolHapus(x) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="skS">Simpan</button></div>', function () {
+    pasangHapus('suratKeluar', x, 'surat keluar "' + (x.Perihal || '') + '"', function () { HAL['surat-keluar'](); });
     el('skS').onclick = function () {
       const file = el('skF') && el('skF').files[0];
       api('simpanSuratKeluar', { ID: x.ID, JenisID: el('skJ').value, Perihal: el('skP').value, Tujuan: el('skT').value, BidangID: el('skB').value }).then(function (r) {
@@ -1648,7 +1660,8 @@ function formSantri(s) {
     '<div class="medan"><label for="sK">Kelas</label>' + sel('sK', c.kelas || [], s.Kelas) + '</div>' +
     '<div class="medan"><label for="sKp">Kampus</label>' + sel('sKp', c.kampus || [], s.Kampus) + '</div>' +
     '<div class="medan"><label for="sSt">Status</label>' + sel('sSt', ['Aktif', 'Calon', 'Lulus', 'Keluar'], s.Status || 'Aktif') + '</div>' +
-    '</div><p class="ket">Data alamat dan orang tua dilengkapi wali dari akunnya.</p><div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="sS">Simpan</button></div>', function () {
+    '</div><p class="ket">Data alamat dan orang tua dilengkapi wali dari akunnya.</p><div class="aksi">' + tombolHapus(s) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="sS">Simpan</button></div>', function () {
+    pasangHapus('santri', s, 'santri ' + s.Nama, function () { HAL.santri(); });
     el('sS').onclick = function () {
       api('simpanSantri', { ID: s.ID, Nama: el('sN').value, NIS: el('sNIS').value, JK: el('sJK').value, Jenjang: el('sJ').value, Kelas: el('sK').value, Kampus: el('sKp').value, Status: el('sSt').value })
         .then(function () { tutupModal(); toast('Santri tersimpan.'); HAL.santri(); }).catch(function (e) { toast(e.message, true); });
@@ -1738,7 +1751,8 @@ function formUser(u) {
     (u.ID ? '<div class="medan"><label for="uA">Status</label><select id="uA">' + [['Ya', 'Aktif'], ['Tidak', 'Nonaktif']].map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === u.Aktif ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></div>' : '') +
     '</div>' + (u.ID && pr.indexOf('Wali') >= 0 ? '<div style="margin-top:10px"><div class="lb">Santri terhubung</div>' + (u.santri.length ? u.santri.map(function (s) { return '<div class="baris" style="margin:3px 0">' + h(s.Nama) + ' <span class="ket">' + h(s.Hubungan) + '</span><button class="btnM btnK" data-lepas="' + s.ID + '">Lepas</button></div>'; }).join('') : '<div class="ket">Belum ada.</div>') +
       '<div class="baris" style="margin-top:6px"><select class="inp" id="uTs" style="flex:1"><option value="">+ Hubungkan santri…</option>' + S.cache.santri.map(function (s) { return '<option value="' + s.ID + '">' + h(s.Nama) + ' (' + h(s.NIS || '-') + ')</option>'; }).join('') + '</select></div></div>' : '') +
-    '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="uS">Simpan</button></div>', function (m) {
+    '<div class="aksi">' + tombolHapus(u) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="uS">Simpan</button></div>', function (m) {
+    pasangHapus('user', u, 'akun ' + u.Nama, function () { muatUlang(); HAL.pengguna(); });
     m.querySelectorAll('[data-lepas]').forEach(function (b) { b.onclick = function () { api('hubungkanSantri', { WaliID: u.ID, SantriID: b.dataset.lepas, lepas: true }).then(function (d) { S.cache.admin = d; formUser(d.users.find(function (x) { return x.ID === u.ID; })); }).catch(function (e) { toast(e.message, true); }); }; });
     if (el('uTs')) el('uTs').onchange = function () { if (!this.value) return; api('hubungkanSantri', { WaliID: u.ID, SantriID: this.value }).then(function (d) { S.cache.admin = d; formUser(d.users.find(function (x) { return x.ID === u.ID; })); }).catch(function (e) { toast(e.message, true); }); };
     el('uS').onclick = function () {
@@ -1828,7 +1842,8 @@ const ATUR = {
         '<div class="medan"><label for="pBS">SK berlaku sampai</label><input type="date" id="pBS" value="' + h(p.BerlakuSampai) + '"></div></div>' +
         '<div class="lb" style="margin-top:10px">Syahriyah normal per bulan (terisi otomatis saat wawancara)</div><div class="grid">' + jenjang.map(function (j, i) { return '<div class="medan"><label for="sy' + i + '">' + h(j) + '</label><input id="sy' + i + '" data-j="' + h(j) + '" inputmode="numeric" value="' + h(p.Syahriyah[j] ? rp(p.Syahriyah[j]) : '') + '"></div>'; }).join('') + '</div>' +
         (p.Aktif !== 'Ya' ? '<label class="baris" style="margin-top:10px;font-size:13px"><input type="checkbox" id="pAkt"> Jadikan periode aktif</label>' : '') +
-        '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="pSim">Simpan</button></div>', function (m) {
+        '<div class="aksi">' + tombolHapus(p) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="pSim">Simpan</button></div>', function (m) {
+        pasangHapus('periode', p, 'periode ' + p.TahunPelajaran, function () { ATUR.bantuan(); });
         el('pSim').onclick = function () {
           const sy = {}; m.querySelectorAll('[data-j]').forEach(function (i) { if (i.value) sy[i.dataset.j] = i.value; });
           api('simpanPeriode', { ID: p.ID, TahunPelajaran: el('pTP').value, Buka: el('pB').value, Mulai: el('pM').value, Selesai: el('pS').value, BerlakuSampai: el('pBS').value, Syahriyah: sy, jadikanAktif: el('pAkt') && el('pAkt').checked })
@@ -1840,7 +1855,8 @@ const ATUR = {
       j = j || { Aktif: 'Ya' };
       bukaModal('<h3>' + (j.ID ? 'Ubah' : 'Tambah') + ' jenis bantuan</h3><div class="grid"><div class="medan" style="grid-column:1/-1"><label for="jN">Nama</label><input id="jN" value="' + h(j.Nama) + '"></div><div class="medan" style="grid-column:1/-1"><label for="jK">Keterangan</label><input id="jK" value="' + h(j.Keterangan) + '"></div>' +
         '<div class="medan"><label for="jQ">Kuota (opsional)</label><input id="jQ" inputmode="numeric" value="' + h(j.Kuota) + '"></div><div class="medan"><label for="jA">Status</label><select id="jA"><option value="Ya"' + (j.Aktif === 'Ya' ? ' selected' : '') + '>Dibuka</option><option value="Tidak"' + (j.Aktif !== 'Ya' ? ' selected' : '') + '>Ditutup</option></select></div></div>' +
-        '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="jS">Simpan</button></div>', function () {
+        '<div class="aksi">' + tombolHapus(j) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="jS">Simpan</button></div>', function () {
+        pasangHapus('jenisBantuan', j, 'jenis bantuan ' + j.Nama, function () { ATUR.bantuan(); });
         el('jS').onclick = function () { api('simpanJenisBantuan', { ID: j.ID, Nama: el('jN').value, Keterangan: el('jK').value, Kuota: el('jQ').value, Aktif: el('jA').value }).then(function (st) { terapkan(st); tutupModal(); toast('Tersimpan.'); ATUR.bantuan(); }).catch(function (e) { toast(e.message, true); }); };
       });
     };
@@ -1861,7 +1877,8 @@ const ATUR = {
       bukaModal('<h3>' + (j.ID ? 'Ubah' : 'Tambah') + ' jenis surat</h3><div class="grid"><div class="medan" style="grid-column:1/-1"><label for="jsN">Nama jenis</label><input id="jsN" value="' + h(j.Nama) + '"></div>' +
         '<div class="medan"><label for="jsK">Kode (boleh kosong)</label><input id="jsK" value="' + h(j.Kode) + '" placeholder="Kep, KEP.BSW, Ket"></div><div class="medan"><label for="jsT">Nomor terakhir terpakai</label><input id="jsT" inputmode="numeric" value="' + h(j.NomorTerakhir) + '"></div>' +
         '<div class="medan"><label for="jsA">Status</label><select id="jsA"><option value="Ya"' + (j.Aktif === 'Ya' ? ' selected' : '') + '>Aktif</option><option value="Tidak"' + (j.Aktif !== 'Ya' ? ' selected' : '') + '>Nonaktif</option></select></div></div>' +
-        '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="jsS">Simpan</button></div>', function () {
+        '<div class="aksi">' + tombolHapus(j) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="jsS">Simpan</button></div>', function () {
+        pasangHapus('jenisSurat', j, 'jenis surat ' + j.Nama, function () { ATUR.surat(); });
         el('jsS').onclick = function () { api('simpanJenisSurat', { ID: j.ID, Nama: el('jsN').value, Kode: el('jsK').value, NomorTerakhir: el('jsT').value, Aktif: el('jsA').value }).then(function (st) { terapkan(st); tutupModal(); toast('Tersimpan.'); ATUR.surat(); }).catch(function (e) { toast(e.message, true); }); };
       });
     };
@@ -1875,12 +1892,13 @@ const ATUR = {
       '</tbody></table></div><p class="ket">Akun kabid dibuat di menu Pengguna & Wali dengan peran Kabid dan memilih bidangnya.</p></section>';
     const form = function (x) {
       x = x || { Jenis: 'Bidang', Aktif: 'Ya' };
+      let confirmHapus = 0;
       bukaModal('<h3>' + (x.ID ? 'Ubah' : 'Tambah') + ' bidang</h3><div class="grid"><div class="medan" style="grid-column:1/-1"><label for="bN">Nama</label><input id="bN" value="' + h(x.Nama) + '"></div>' +
         '<div class="medan"><label for="bJ">Jenis</label><select id="bJ"><option' + (x.Jenis === 'Bidang' ? ' selected' : '') + '>Bidang</option><option' + (x.Jenis === 'Seksi Putri' ? ' selected' : '') + '>Seksi Putri</option></select></div>' +
         '<div class="medan"><label for="bA">Status</label><select id="bA"><option value="Ya"' + (x.Aktif === 'Ya' ? ' selected' : '') + '>Aktif</option><option value="Tidak"' + (x.Aktif !== 'Ya' ? ' selected' : '') + '>Nonaktif</option></select></div></div>' +
         '<div class="aksi">' + (x.ID ? '<button class="btnM" id="bH">Hapus</button>' : '') + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="bS">Simpan</button></div>', function () {
         el('bS').onclick = function () { api('simpanBidang', { ID: x.ID, Nama: el('bN').value, Jenis: el('bJ').value, Aktif: el('bA').value }).then(function (st) { terapkan(st); tutupModal(); toast('Tersimpan.'); ATUR.bidang(); }).catch(function (e) { toast(e.message, true); }); };
-        if (el('bH')) el('bH').onclick = function () { api('hapusBidang', { ID: x.ID }).then(function (st) { terapkan(st); tutupModal(); toast('Bidang dihapus.'); ATUR.bidang(); }).catch(function (e) { toast(e.message, true); }); };
+        if (el('bH')) el('bH').onclick = function () { if (!confirmHapus) { confirmHapus = 1; el('bH').textContent = 'Klik lagi untuk menghapus'; return; } api('hapusBidang', { ID: x.ID }).then(function (st) { terapkan(st); tutupModal(); toast('Bidang dihapus.'); ATUR.bidang(); }).catch(function (e) { toast(e.message, true); }); };
       });
     };
     el('bdBaru').onclick = function () { form(null); };
