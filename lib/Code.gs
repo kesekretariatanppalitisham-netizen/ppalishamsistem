@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.1';
+const VERSI = 'PPAI-1.2';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -418,6 +418,39 @@ function rapikanGanda_() {
   hapusBanyak_('Config', baca_('Config').filter(function (r) { if (lihat[r.Kunci]) return true; lihat[r.Kunci] = 1; return false; }));
   const un = {};
   hapusBanyak_('Users', baca_('Users').filter(function (r) { const k = r.Username.toLowerCase(); if (un[k]) return true; un[k] = 1; return false; }));
+  // Isi bawaan bisa tercatat dua kali bila aplikasi dibuka bersamaan (mis. tab browser + aplikasi terpasang) saat pertama kali.
+  // Baris kembar digabung: rujukan dipindah ke baris yang dipertahankan, lalu kembarannya dihapus.
+  gabungKembar_('Bidang', function (r) { return r.Nama.trim().toLowerCase() + '|' + r.Jenis; },
+    [['Users', 'BidangID'], ['Program', 'BidangID'], ['SuratKeluar', 'BidangID']]);
+  gabungKembar_('JenisSurat', function (r) { return r.Nama.trim().toLowerCase() + '|' + r.Kode; },
+    [['SuratKeluar', 'JenisID']], function (simpan, kembar) {
+      const n = Math.max.apply(null, [simpan].concat(kembar).map(function (r) { return Number(r.NomorTerakhir) || 0; }));
+      if (n > (Number(simpan.NomorTerakhir) || 0)) { simpan.NomorTerakhir = String(n); ubah_('JenisSurat', simpan); }
+    });
+  gabungKembar_('JenisBantuan', function (r) { return r.Nama.trim().toLowerCase(); }, [['Pengajuan', 'JenisID']]);
+  gabungKembar_('Periode', function (r) { return r.TahunPelajaran; }, [['Pengajuan', 'PeriodeID']], function (simpan, kembar) {
+    if (kembar.some(function (r) { return r.Aktif === 'Ya'; }) && simpan.Aktif !== 'Ya') { simpan.Aktif = 'Ya'; ubah_('Periode', simpan); }
+  });
+}
+
+function gabungKembar_(sheet, kunci, rujukan, gabung) {
+  const rows = baca_(sheet), grup = {};
+  rows.forEach(function (r) { const k = kunci(r); (grup[k] = grup[k] || []).push(r); });
+  const dataRujukan = rujukan.map(function (x) { return { sheet: x[0], kolom: x[1], rows: baca_(x[0]) }; });
+  const dipakai = function (id) { return dataRujukan.some(function (d) { return d.rows.some(function (r) { return r[d.kolom] === id; }); }); };
+  const hapus = [];
+  Object.keys(grup).forEach(function (k) {
+    const g = grup[k]; if (g.length < 2) return;
+    const simpan = g.filter(function (r) { return dipakai(r.ID); })[0] || g[0];
+    const kembar = g.filter(function (r) { return r !== simpan; });
+    const idKembar = kembar.map(function (r) { return r.ID; });
+    dataRujukan.forEach(function (d) {
+      d.rows.forEach(function (r) { if (idKembar.indexOf(r[d.kolom]) >= 0) { r[d.kolom] = simpan.ID; ubah_(d.sheet, r); } });
+    });
+    if (gabung) gabung(simpan, kembar);
+    Array.prototype.push.apply(hapus, kembar);
+  });
+  if (hapus.length) hapusBanyak_(sheet, hapus);
 }
 
 function tahunPelajaranSekarang_() {
