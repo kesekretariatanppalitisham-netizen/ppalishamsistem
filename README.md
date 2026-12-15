@@ -97,3 +97,9 @@ iPhone/iPad (Safari): **Bagikan → Tambahkan ke Layar Utama**. Ikon **PP Al I't
 - **Tanggal Hijriah** dihitung otomatis; koreksi ±hari di Pengaturan → Lembaga (bawaan +1, sesuai SK Juli 2026).
 - Data dibaca per tahun (pengajuan: periode aktif + 1 periode sebelumnya; program: tahun aktif), sehingga tetap cepat bertahun-tahun.
 - Lihat data langsung di Supabase **Table Editor**: `v_santri`, `v_pengajuan`, `v_surat_masuk`, `v_surat_keluar`, `v_users`, `v_jumlah_data`.
+
+## Rapat Pesantren (versi PPAI-2.2)
+Menu **Rapat → Rapat Pesantren**: jadwal/agenda, undangan (notifikasi, WA, PDF bernomor dari jenis surat *Undangan*,
+tercatat di Surat Keluar), daftar hadir (dicentang notulis, presensi mandiri lewat QR pada hari rapat, PDF tanda tangan),
+notulen (pembahasan per agenda, keputusan, tindak lanjut + PJ, lampiran), pengesahan pimpinan, dan cetak PDF notulen.
+Jenis rapat diatur di **Pengaturan → Daftar pilihan → Jenis rapat**. Tidak ada perubahan database Supabase.

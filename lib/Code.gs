@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-2.1';
+const VERSI = 'PPAI-2.2';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -45,6 +45,11 @@ const SKEMA = {
                   'Anggaran', 'Status', 'CatatanPimpinan', 'Dibuat', 'Oleh'],
   Monitoring:    ['ID', 'Tahun', 'ProgramID', 'Bulan', 'Realisasi', 'Kendala', 'TindakLanjut', 'RealisasiAnggaran', 'StatusProgram',
                   'Terkirim', 'Diubah', 'Oleh'],
+  Rapat:         ['ID', 'Tahun', 'Jenis', 'Judul', 'Tanggal', 'Mulai', 'Selesai', 'Tempat', 'PimpinanRapat', 'NotulisID', 'BidangID',
+                  'Agenda', 'Status', 'Pembahasan', 'Keputusan', 'CatatanPengesahan', 'DisahkanOleh', 'DisahkanPada', 'UndanganSuratID',
+                  'UndanganNomor', 'UndanganTanggal', 'Dibuat', 'DibuatOleh', 'Diubah'],
+  PesertaRapat:  ['ID', 'RapatID', 'UserID', 'Nama', 'Jabatan', 'NoHP', 'Tamu', 'Hadir', 'WaktuHadir', 'Cara'],
+  TindakLanjut:  ['ID', 'RapatID', 'Tugas', 'PJID', 'PJNama', 'Tenggat', 'Status', 'Selesai', 'Catatan'],
   Notifikasi:    ['ID', 'UserID', 'Pesan', 'Tautan', 'Dibaca', 'Waktu'],
   Log:           ['ID', 'Waktu', 'UserID', 'Nama', 'Aksi', 'Objek', 'Ket'],
   Aset:          ['Kunci', 'Bagian', 'Data']
@@ -85,6 +90,7 @@ const KOP_DEFAULT = {
 const CONFIG_DEFAULT = {
   namaLembaga: 'Pondok Pesantren Al I’tisham',
   kodeLembaga: 'PPAI-YIAG',
+  jenisRapat: JSON.stringify(['Rapat Rutin Kepala Bidang', 'Rapat Insidental', 'Rapat Kerja']),
   tahunAktif: '',
   kampus: JSON.stringify(['Kampus I Kepek', 'Kampus II Playen']),
   jenjang: JSON.stringify(['MTS PUTRA', 'MTS PUTRI', 'MA PUTRA', 'MA PUTRI', 'SMK PUTRI', 'PENGABDIAN']),
@@ -242,6 +248,15 @@ const AKSI = {
   imporProgram:      { peran: ['Kabid', 'Admin'], tulis: true, f: imporProgram_ },
   alurProgram:       { tulis: true, f: alurProgram_ },
   simpanMonitoring:  { peran: ['Kabid', 'Admin'], tulis: true, f: simpanMonitoring_ },
+  dataRapat:         { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], f: dataRapat_ },
+  detailRapat:       { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], f: detailRapat_ },
+  simpanRapat:       { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid'], tulis: true, f: simpanRapat_ },
+  simpanNotulen:     { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], tulis: true, f: simpanNotulen_ },
+  presensiRapat:     { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], tulis: true, f: presensiRapat_ },
+  alurRapat:         { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], tulis: true, f: alurRapat_ },
+  undanganRapat:     { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid'], tulis: true, f: undanganRapat_ },
+  kopRapat:          { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], f: kopRapat_ },
+  selesaiTindakLanjut: { peran: ['Admin', 'Sekretaris', 'Pimpinan', 'Kabid', 'Petugas Beasiswa'], tulis: true, f: selesaiTindakLanjut_ },
   dataProgram:       { f: dataProgram_ }
 };
 
@@ -282,7 +297,7 @@ function catatBerkas_(token, m, info) {
   return denganKunci_(function () {
     const jenisPemilik = teks_(m.Pemilik), pid = teks_(m.PemilikID);
     izinPemilikBerkas_(u, jenisPemilik, pid, 'tulis');
-    const hapus = jenisPemilik === 'monitoring' ? tanggalTambah_(hariIni_(), MASA_BERKAS_HARI) : '';
+    const hapus = jenisPemilik === 'monitoring' || jenisPemilik === 'rapat' ? tanggalTambah_(hariIni_(), MASA_BERKAS_HARI) : '';
     const b = { ID: info.id, Pemilik: jenisPemilik, PemilikID: pid, Jenis: teks_(m.Jenis).slice(0, 60), Nama: teks_(m.Nama).slice(0, 120),
       Path: info.path, Ukuran: String(Number(m.Ukuran) || 0), Mime: teks_(m.Mime), Diunggah: sekarang_(), Oleh: u.Nama, HapusSetelah: hapus };
     tambah_('Berkas', b);
@@ -328,6 +343,9 @@ function izinPemilikBerkas_(u, jenis, pid, mode) {
     const pr = cari_('Program', m.ProgramID);
     if (punya_(u, 'Admin') || (punya_(u, 'Kabid') && pr.BidangID === u.BidangID)) return;
     if (mode === 'baca' && (punya_(u, 'Pimpinan') || punya_(u, 'Sekretaris'))) return;
+  } else if (jenis === 'rapat') {
+    const r = cari_('Rapat', pid);
+    if (mode === 'baca' ? bolehLihatRapat_(u, r) : (bolehNotulen_(u, r) && (r.Status !== 'Disahkan' || punya_(u, 'Admin')))) return;
   }
   throw galat_('Anda tidak berhak atas berkas ini.');
 }
@@ -539,6 +557,12 @@ function ringkasan_(u, pAktif) {
   const prog = baca_('Program').filter(function (p) { return p.Tahun === c.tahunAktif; });
   r.program = { total: prog.length, menunggu: prog.filter(function (p) { return p.Status === 'Diajukan'; }).length,
     capaian: capaianProgram_(prog, baca_('Monitoring')) };
+  const hari = hariIni_(), batas = tanggalTambah_(hari, 14), peserta = baca_('PesertaRapat');
+  r.rapat = baca_('Rapat').filter(function (x) { return x.Status !== 'Dibatalkan' && x.Tanggal >= hari && x.Tanggal <= batas && bolehLihatRapat_(u, x, peserta); })
+    .sort(function (a, b) { return (a.Tanggal + a.Mulai).localeCompare(b.Tanggal + b.Mulai); }).slice(0, 6)
+    .map(function (x) { return { ID: x.ID, Judul: x.Judul, Jenis: x.Jenis, Tanggal: x.Tanggal, Mulai: x.Mulai, Tempat: x.Tempat }; });
+  r.tugasRapat = baca_('TindakLanjut').filter(function (t) { return t.PJID === u.ID && t.Status !== 'Selesai'; }).length;
+  r.rapatMenunggu = punya_(u, 'Pimpinan') ? baca_('Rapat').filter(function (x) { return x.Status === 'Menunggu pengesahan'; }).length : 0;
   if (punya_(u, 'Admin') || punya_(u, 'Petugas Beasiswa')) r.waliMenunggu = baca_('Users').filter(function (x) { return x.Aktif === 'Menunggu'; }).length;
   return r;
 }
@@ -1643,6 +1667,275 @@ function imporLama_(d, u) {
 }
 
 
+
+/* ============================================================
+ *  RAPAT: jadwal/agenda, undangan, daftar hadir, notulen, tindak lanjut
+ * ============================================================ */
+function adminRapat_(u) { return punya_(u, 'Admin') || punya_(u, 'Sekretaris'); }
+/** Mengubah jadwal & peserta: Admin/Sekretaris atau pembuat rapat. */
+function bolehKelolaRapat_(u, r) { return adminRapat_(u) || r.DibuatOleh === u.ID; }
+/** Mengisi notulen, daftar hadir, tindak lanjut, lampiran: pengelola + notulis yang ditunjuk. */
+function bolehNotulen_(u, r) { return bolehKelolaRapat_(u, r) || r.NotulisID === u.ID; }
+function bolehLihatRapat_(u, r, peserta) {
+  if (adminRapat_(u) || punya_(u, 'Pimpinan') || bolehNotulen_(u, r)) return true;
+  return (peserta || baca_('PesertaRapat')).some(function (p) { return p.RapatID === r.ID && p.UserID === u.ID; });
+}
+function tahunDariTanggal_(tgl) { const y = Number(tgl.slice(0, 4)), m = Number(tgl.slice(5, 7)); return m >= 7 ? y + '/' + (y + 1) : (y - 1) + '/' + y; }
+function ringkasRapat_(r, peserta, tl) {
+  const ps = peserta.filter(function (p) { return p.RapatID === r.ID; });
+  const hit = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 };
+  ps.forEach(function (p) { if (hit[p.Hadir] !== undefined) hit[p.Hadir]++; });
+  const t = tl.filter(function (x) { return x.RapatID === r.ID; });
+  return { ID: r.ID, Tahun: r.Tahun, Jenis: r.Jenis, Judul: r.Judul, Tanggal: r.Tanggal, Mulai: r.Mulai, Selesai: r.Selesai, Tempat: r.Tempat,
+    Status: r.Status, BidangID: r.BidangID, NotulisID: r.NotulisID, DibuatOleh: r.DibuatOleh, UndanganNomor: r.UndanganNomor,
+    Peserta: ps.length, Hadir: hit, TL: t.length, TLSelesai: t.filter(function (x) { return x.Status === 'Selesai'; }).length };
+}
+
+function dataRapat_(d, u) {
+  const c = configObj_(), tahun = teks_(d.Tahun) || c.tahunAktif;
+  const peserta = baca_('PesertaRapat'), tl = baca_('TindakLanjut');
+  const semua = baca_('Rapat').filter(function (r) { return bolehLihatRapat_(u, r, peserta); });
+  const tahunAda = semua.map(function (r) { return r.Tahun; }).concat([c.tahunAktif]).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort().reverse();
+  return { tahun: tahun, tahunAda: tahunAda,
+    rapat: semua.filter(function (r) { return r.Tahun === tahun; }).sort(function (a, b) { return (b.Tanggal + b.Mulai).localeCompare(a.Tanggal + a.Mulai); })
+      .map(function (r) { return ringkasRapat_(r, peserta, tl); }),
+    tugasSaya: tl.filter(function (t) { return t.PJID === u.ID && t.Status !== 'Selesai'; }).map(function (t) {
+      const r = baca_('Rapat').filter(function (x) { return x.ID === t.RapatID; })[0] || {};
+      return { ID: t.ID, RapatID: t.RapatID, Rapat: r.Judul || '', Tugas: t.Tugas, Tenggat: t.Tenggat };
+    }) };
+}
+
+function detailRapat_(d, u) {
+  const r = cari_('Rapat', d.ID);
+  if (!bolehLihatRapat_(u, r)) throw galat_('Anda tidak berhak membuka rapat ini.');
+  const o = pilih_(r, SKEMA.Rapat);
+  o.Agenda = jsonAman_(r.Agenda, []); o.Pembahasan = jsonAman_(r.Pembahasan, []);
+  o.peserta = baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; }).map(function (p) { return pilih_(p, SKEMA.PesertaRapat); });
+  o.tindakLanjut = baca_('TindakLanjut').filter(function (t) { return t.RapatID === r.ID; }).map(function (t) { return pilih_(t, SKEMA.TindakLanjut); });
+  o.berkas = daftarBerkas_('rapat', r.ID);
+  o.izin = { kelola: bolehKelolaRapat_(u, r), notulen: bolehNotulen_(u, r), sahkan: punya_(u, 'Pimpinan'),
+    presensi: o.peserta.some(function (p) { return p.UserID === u.ID; }) && r.Tanggal === hariIni_() && r.Status === 'Terjadwal' };
+  return o;
+}
+
+function simpanRapat_(d, u) {
+  const judul = wajib_(d.Judul, 'Judul rapat').slice(0, 200);
+  const tgl = teks_(d.Tanggal);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) throw galat_('Tanggal rapat wajib diisi.');
+  const jam = function (x) { x = teks_(x); return /^\d{2}:\d{2}$/.test(x) ? x : ''; };
+  const hanyaKabid = !adminRapat_(u) && !punya_(u, 'Pimpinan');
+  let bidang = teks_(d.BidangID);
+  if (hanyaKabid) { if (!u.BidangID) throw galat_('Akun Kabid Anda belum terhubung ke bidang.'); bidang = u.BidangID; }
+  const agenda = (Array.isArray(d.Agenda) ? d.Agenda : []).map(teks_).filter(String).slice(0, 30).map(function (x) { return x.slice(0, 300); });
+  const users = baca_('Users');
+  const pesertaBaru = [], sudah = {};
+  (Array.isArray(d.Peserta) ? d.Peserta : []).slice(0, 200).forEach(function (p) {
+    if (p.UserID) {
+      const x = users.filter(function (z) { return z.ID === p.UserID; })[0];
+      if (!x || sudah[x.ID]) return; sudah[x.ID] = 1;
+      pesertaBaru.push({ UserID: x.ID, Nama: x.Nama, Jabatan: x.Jabatan || daftarPeran_(x.Peran).join(', '), NoHP: x.NoHP || '', Tamu: '' });
+    } else if (teks_(p.Nama)) pesertaBaru.push({ UserID: '', Nama: teks_(p.Nama).slice(0, 100), Jabatan: teks_(p.Jabatan).slice(0, 100), NoHP: teks_(p.NoHP).slice(0, 20), Tamu: 'Ya' });
+  });
+  if (!pesertaBaru.length) throw galat_('Pilih minimal satu peserta.');
+  const notulis = teks_(d.NotulisID);
+  if (notulis && !users.some(function (z) { return z.ID === notulis; })) throw galat_('Notulis tidak ditemukan.');
+  const jenis = teks_(d.Jenis) || 'Rapat Insidental';
+  let r, baru = false, ubahJadwal = false;
+  if (d.ID) {
+    r = cari_('Rapat', d.ID);
+    if (!bolehKelolaRapat_(u, r)) throw galat_('Hanya pembuat rapat atau sekretariat yang dapat mengubah jadwal.');
+    if (['Terjadwal'].indexOf(r.Status) < 0) throw galat_('Rapat sudah ' + r.Status.toLowerCase() + '; jadwal tidak dapat diubah.');
+    ubahJadwal = r.Tanggal !== tgl || r.Mulai !== jam(d.Mulai) || r.Tempat !== teks_(d.Tempat);
+  } else {
+    baru = true;
+    r = { ID: uid_(), Status: 'Terjadwal', Pembahasan: '[]', Keputusan: '', CatatanPengesahan: '', DisahkanOleh: '', DisahkanPada: '',
+      UndanganSuratID: '', UndanganNomor: '', UndanganTanggal: '', Dibuat: sekarang_(), DibuatOleh: u.ID };
+  }
+  Object.assign(r, { Tahun: tahunDariTanggal_(tgl), Jenis: jenis.slice(0, 80), Judul: judul, Tanggal: tgl, Mulai: jam(d.Mulai), Selesai: jam(d.Selesai),
+    Tempat: teks_(d.Tempat).slice(0, 200), PimpinanRapat: teks_(d.PimpinanRapat).slice(0, 100), NotulisID: notulis, BidangID: bidang,
+    Agenda: JSON.stringify(agenda), Diubah: sekarang_() });
+  if (baru) tambah_('Rapat', r); else ubah_('Rapat', r);
+  // Peserta: pertahankan status hadir peserta lama
+  const lama = baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; });
+  const kunci = function (p) { return p.UserID ? 'u:' + p.UserID : 't:' + p.Nama.toLowerCase(); };
+  const petaLama = {}; lama.forEach(function (p) { petaLama[kunci(p)] = p; });
+  const ubahP = [], tambahP = [], dipakai = {};
+  pesertaBaru.forEach(function (p) {
+    const l = petaLama[kunci(p)];
+    if (l) { dipakai[l.ID] = 1; Object.assign(l, { Nama: p.Nama, Jabatan: p.Jabatan, NoHP: p.NoHP }); ubahP.push(l); }
+    else tambahP.push(Object.assign({ ID: uid_(), RapatID: r.ID, Hadir: '', WaktuHadir: '', Cara: '' }, p));
+  });
+  hapusBanyak_('PesertaRapat', lama.filter(function (p) { return !dipakai[p.ID]; }));
+  tulisBanyak_('PesertaRapat', ubahP, tambahP);
+  const waktu = tglHariIndo_(tgl) + (r.Mulai ? ' pukul ' + r.Mulai : '') + (r.Tempat ? ' di ' + r.Tempat : '');
+  const akunBaru = tambahP.filter(function (p) { return p.UserID && p.UserID !== u.ID; }).map(function (p) { return p.UserID; });
+  if (akunBaru.length) tambahNotif_(akunBaru, 'Undangan ' + r.Jenis.toLowerCase() + ': ' + r.Judul + ', ' + waktu + '.', 'rapat-pondok#' + r.ID);
+  if (ubahJadwal) tambahNotif_(ubahP.filter(function (p) { return p.UserID && p.UserID !== u.ID; }).map(function (p) { return p.UserID; }), 'Jadwal rapat diubah: ' + r.Judul + ' menjadi ' + waktu + '.', 'rapat-pondok#' + r.ID);
+  if (notulis && notulis !== u.ID && (baru || lama.length === 0)) tambahNotif_([notulis], 'Anda ditunjuk sebagai notulis rapat: ' + r.Judul + '.', 'rapat-pondok#' + r.ID);
+  catat_(u, baru ? 'Jadwalkan rapat' : 'Ubah rapat', 'Rapat', r.Judul + ' · ' + tgl);
+  return { ID: r.ID, detail: detailRapat_({ ID: r.ID }, u) };
+}
+
+/** Notulen: pembahasan per agenda, keputusan, daftar hadir (oleh notulis), tindak lanjut. */
+function simpanNotulen_(d, u) {
+  const r = cari_('Rapat', d.ID);
+  if (!bolehNotulen_(u, r)) throw galat_('Hanya notulis atau pengelola rapat yang dapat mengisi notulen.');
+  if (r.Status !== 'Terjadwal' && !(punya_(u, 'Admin') && r.Status !== 'Disahkan')) throw galat_('Notulen sedang menunggu pengesahan atau sudah disahkan.');
+  if (r.Status === 'Dibatalkan') throw galat_('Rapat dibatalkan.');
+  if (Array.isArray(d.Pembahasan)) r.Pembahasan = JSON.stringify(d.Pembahasan.slice(0, 40).map(function (x) { return { agenda: teks_(x.agenda).slice(0, 300), isi: teks_(x.isi).slice(0, 6000) }; }));
+  if (d.Keputusan !== undefined) r.Keputusan = teks_(d.Keputusan).slice(0, 6000);
+  r.Diubah = sekarang_(); ubah_('Rapat', r);
+  if (d.Hadir && typeof d.Hadir === 'object') {
+    const ps = baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; }), ub = [];
+    ps.forEach(function (p) {
+      const v = d.Hadir[p.ID];
+      if (v === undefined || ['', 'Hadir', 'Izin', 'Sakit', 'Alpa'].indexOf(v) < 0 || v === p.Hadir) return;
+      p.Hadir = v; p.Cara = v ? 'notulis' : ''; p.WaktuHadir = v === 'Hadir' ? (p.WaktuHadir || sekarang_()) : ''; ub.push(p);
+    });
+    tulisBanyak_('PesertaRapat', ub, []);
+  }
+  if (Array.isArray(d.TindakLanjut)) {
+    const lama = baca_('TindakLanjut').filter(function (t) { return t.RapatID === r.ID; }), peta = {};
+    lama.forEach(function (t) { peta[t.ID] = t; });
+    const users = baca_('Users'), ub = [], tb = [], pakai = {}, notif = [];
+    d.TindakLanjut.slice(0, 60).forEach(function (x) {
+      const tugas = teks_(x.Tugas).slice(0, 500); if (!tugas) return;
+      const pj = users.filter(function (z) { return z.ID === teks_(x.PJID); })[0];
+      const o = { Tugas: tugas, PJID: pj ? pj.ID : '', PJNama: pj ? pj.Nama : teks_(x.PJNama).slice(0, 100), Tenggat: /^\d{4}-\d{2}-\d{2}$/.test(teks_(x.Tenggat)) ? teks_(x.Tenggat) : '',
+        Status: x.Status === 'Selesai' ? 'Selesai' : 'Belum' };
+      const l = x.ID && peta[x.ID];
+      if (l) { pakai[l.ID] = 1; if (o.Status === 'Selesai' && l.Status !== 'Selesai') o.Selesai = sekarang_(); if (o.PJID && o.PJID !== l.PJID) notif.push(o); Object.assign(l, o); ub.push(l); }
+      else { const t = Object.assign({ ID: uid_(), RapatID: r.ID, Selesai: o.Status === 'Selesai' ? sekarang_() : '', Catatan: '' }, o); tb.push(t); if (o.PJID) notif.push(o); }
+    });
+    hapusBanyak_('TindakLanjut', lama.filter(function (t) { return !pakai[t.ID]; }));
+    tulisBanyak_('TindakLanjut', ub, tb);
+    notif.filter(function (o) { return o.PJID !== u.ID; }).forEach(function (o) { tambahNotif_([o.PJID], 'Tugas tindak lanjut rapat "' + r.Judul + '": ' + o.Tugas + (o.Tenggat ? ' (tenggat ' + tglHariIndo_(o.Tenggat) + ')' : ''), 'rapat-pondok#' + r.ID); });
+  }
+  catat_(u, 'Simpan notulen', 'Rapat', r.Judul);
+  return detailRapat_({ ID: r.ID }, u);
+}
+
+/** Presensi mandiri peserta (hari H) atau oleh notulis untuk satu peserta. */
+function presensiRapat_(d, u) {
+  const r = cari_('Rapat', d.ID);
+  if (r.Status !== 'Terjadwal') throw galat_('Presensi rapat ini sudah ditutup.');
+  const ps = baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; });
+  let p;
+  if (d.PesertaID) {
+    if (!bolehNotulen_(u, r)) throw galat_('Hanya notulis yang dapat mengisi presensi peserta lain.');
+    p = ps.filter(function (x) { return x.ID === d.PesertaID; })[0];
+  } else {
+    p = ps.filter(function (x) { return x.UserID === u.ID; })[0];
+    if (!p) throw galat_('Anda tidak terdaftar sebagai peserta rapat ini.');
+    if (r.Tanggal !== hariIni_()) throw galat_('Presensi mandiri hanya dapat dilakukan pada hari rapat (' + tglHariIndo_(r.Tanggal) + ').');
+  }
+  if (!p) throw galat_('Peserta tidak ditemukan.');
+  const st = d.PesertaID ? teks_(d.Hadir) : 'Hadir';
+  if (['', 'Hadir', 'Izin', 'Sakit', 'Alpa'].indexOf(st) < 0) throw galat_('Status kehadiran tidak dikenal.');
+  p.Hadir = st; p.WaktuHadir = st === 'Hadir' ? sekarang_() : ''; p.Cara = d.PesertaID ? 'notulis' : 'mandiri';
+  ubah_('PesertaRapat', p);
+  return detailRapat_({ ID: r.ID }, u);
+}
+
+function alurRapat_(d, u) {
+  const r = cari_('Rapat', d.ID), catatan = teks_(d.Catatan).slice(0, 1500);
+  const ps = baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; });
+  switch (d.aksi) {
+    case 'ajukan':
+      if (!bolehNotulen_(u, r)) throw galat_('Hanya notulis atau pengelola rapat yang dapat mengajukan notulen.');
+      if (r.Status !== 'Terjadwal') throw galat_('Notulen tidak dalam tahap penyusunan.');
+      if (!jsonAman_(r.Pembahasan, []).some(function (x) { return x.isi; }) && !r.Keputusan) throw galat_('Isi pembahasan atau keputusan rapat dulu.');
+      if (!ps.some(function (p) { return p.Hadir; })) throw galat_('Isi daftar hadir dulu.');
+      r.Status = 'Menunggu pengesahan'; r.CatatanPengesahan = '';
+      notifPeran_(['Pimpinan'], 'Notulen rapat menunggu pengesahan: ' + r.Judul, 'rapat-pondok#' + r.ID);
+      break;
+    case 'sahkan':
+      if (!punya_(u, 'Pimpinan')) throw galat_('Hanya pimpinan yang dapat mengesahkan notulen.');
+      if (r.Status !== 'Menunggu pengesahan') throw galat_('Notulen tidak menunggu pengesahan.');
+      r.Status = 'Disahkan'; r.DisahkanOleh = u.Nama; r.DisahkanPada = sekarang_(); r.CatatanPengesahan = catatan;
+      tambahNotif_([r.DibuatOleh, r.NotulisID].filter(function (x, i, a) { return x && x !== u.ID && a.indexOf(x) === i; }), 'Notulen rapat "' + r.Judul + '" telah disahkan.', 'rapat-pondok#' + r.ID);
+      break;
+    case 'revisi':
+      if (!punya_(u, 'Pimpinan')) throw galat_('Hanya pimpinan yang dapat meminta revisi.');
+      if (r.Status !== 'Menunggu pengesahan') throw galat_('Notulen tidak menunggu pengesahan.');
+      if (!catatan) throw galat_('Tuliskan catatan revisi.');
+      r.Status = 'Terjadwal'; r.CatatanPengesahan = catatan;
+      tambahNotif_([r.NotulisID || r.DibuatOleh].filter(String), 'Notulen rapat "' + r.Judul + '" perlu revisi: ' + catatan, 'rapat-pondok#' + r.ID);
+      break;
+    case 'batal':
+      if (!bolehKelolaRapat_(u, r)) throw galat_('Hanya pembuat rapat atau sekretariat yang dapat membatalkan.');
+      if (r.Status !== 'Terjadwal') throw galat_('Rapat yang notulennya sudah diajukan tidak dapat dibatalkan.');
+      r.Status = 'Dibatalkan'; r.CatatanPengesahan = catatan;
+      tambahNotif_(ps.filter(function (p) { return p.UserID && p.UserID !== u.ID; }).map(function (p) { return p.UserID; }), 'Rapat dibatalkan: ' + r.Judul + ' (' + tglHariIndo_(r.Tanggal) + ')' + (catatan ? '. ' + catatan : ''), 'rapat-pondok#' + r.ID);
+      break;
+    case 'bukaLagi':
+      if (!punya_(u, 'Admin')) throw galat_('Hanya Admin yang dapat membuka kembali notulen.');
+      if (['Disahkan', 'Dibatalkan', 'Menunggu pengesahan'].indexOf(r.Status) < 0) throw galat_('Rapat masih terbuka.');
+      r.Status = 'Terjadwal';
+      break;
+    case 'hapus':
+      if (!bolehKelolaRapat_(u, r)) throw galat_('Hanya pembuat rapat atau sekretariat yang dapat menghapus.');
+      if (r.Status === 'Disahkan') throw galat_('Notulen yang sudah disahkan tidak dapat dihapus.');
+      if (r.UndanganNomor) throw galat_('Undangan rapat ini sudah bernomor ' + r.UndanganNomor + '. Batalkan rapat saja agar nomor tetap tercatat.');
+      if (baca_('Berkas').some(function (b) { return b.Pemilik === 'rapat' && b.PemilikID === r.ID; })) throw galat_('Hapus dulu lampiran rapat ini.');
+      hapusBanyak_('PesertaRapat', ps);
+      hapusBanyak_('TindakLanjut', baca_('TindakLanjut').filter(function (t) { return t.RapatID === r.ID; }));
+      hapus_('Rapat', cari_('Rapat', r.ID)._row);
+      catat_(u, 'Hapus rapat', 'Rapat', r.Judul);
+      return { dihapus: true };
+    default: throw galat_('Aksi tidak dikenal.');
+  }
+  r.Diubah = sekarang_(); ubah_('Rapat', r);
+  catat_(u, 'Rapat: ' + d.aksi, 'Rapat', r.Judul);
+  return detailRapat_({ ID: r.ID }, u);
+}
+
+/** Nomor undangan resmi dari Persuratan (jenis surat Undangan) + tercatat di buku agenda surat keluar. */
+function undanganRapat_(d, u) {
+  const r = cari_('Rapat', d.ID);
+  if (!bolehKelolaRapat_(u, r)) throw galat_('Hanya pembuat rapat atau sekretariat yang dapat menerbitkan undangan.');
+  if (r.Status === 'Dibatalkan') throw galat_('Rapat dibatalkan.');
+  if (!r.UndanganNomor) {
+    let j = baca_('JenisSurat').filter(function (x) { return /undangan/i.test(x.Nama); })[0];
+    if (!j) {
+      j = { ID: uid_(), Nama: 'Surat undangan', Kode: 'Und', NomorTerakhir: '0', Urutan: baca_('JenisSurat').length + 1, Aktif: 'Ya' };
+      tambah_('JenisSurat', j);
+    }
+    const tgl = hariIni_(), n = terbitkanNomor_(j.ID, tgl);
+    const sk = { ID: uid_(), JenisID: j.ID, Perihal: 'Undangan ' + r.Judul, Tujuan: 'Peserta rapat (' + baca_('PesertaRapat').filter(function (p) { return p.RapatID === r.ID; }).length + ' orang)',
+      BidangID: r.BidangID || u.BidangID || '', PengonsepID: u.ID, Status: 'Final', CatatanRevisi: '', Nomor: n.nomor, NoUrut: String(n.urut), TanggalNomor: tgl,
+      Riwayat: tambahRiwayat_('[]', u, 'Dibuat otomatis dari modul Rapat · nomor ' + n.nomor), Dibuat: sekarang_(), Diubah: sekarang_() };
+    tambah_('SuratKeluar', sk);
+    r.UndanganSuratID = sk.ID; r.UndanganNomor = n.nomor; r.UndanganTanggal = tgl; r.Diubah = sekarang_();
+    ubah_('Rapat', r);
+    catat_(u, 'Terbitkan undangan rapat', 'Rapat', r.Judul + ' · ' + n.nomor);
+  }
+  return detailRapat_({ ID: r.ID }, u);
+}
+
+function selesaiTindakLanjut_(d, u) {
+  const t = cari_('TindakLanjut', d.ID), r = cari_('Rapat', t.RapatID);
+  if (t.PJID !== u.ID && !bolehNotulen_(u, r)) throw galat_('Hanya penanggung jawab yang dapat menandai tugas ini.');
+  t.Status = d.batal ? 'Belum' : 'Selesai'; t.Selesai = d.batal ? '' : sekarang_(); t.Catatan = teks_(d.Catatan).slice(0, 500) || t.Catatan;
+  ubah_('TindakLanjut', t);
+  if (!d.batal && r.NotulisID && r.NotulisID !== u.ID) tambahNotif_([r.NotulisID], u.Nama + ' menyelesaikan tindak lanjut: ' + t.Tugas, 'rapat-pondok#' + r.ID);
+  catat_(u, d.batal ? 'Buka lagi tindak lanjut' : 'Selesaikan tindak lanjut', 'Rapat', t.Tugas);
+  return dataRapat_({ Tahun: r.Tahun }, u);
+}
+
+function kopRapat_(d, u) {
+  const c = configObj_(), sk = Object.assign({}, SK_DEFAULT, c.sk || {});
+  return { kop: Object.assign({}, KOP_DEFAULT, c.kop || {}), logo: ambilAset_('logo'), ttd: ambilAset_('ttd'), stempel: ambilAset_('stempel'),
+    pimpinan: sk.pimpinan, jabatan: sk.jabatan, kota: sk.kota, kertas: sk.kertas, hijriOffset: c.hijriOffset, sekretaris: '' };
+}
+function tglHariIndo_(tgl) {
+  const B = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const H = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  if (!/^\d{4}-\d{2}-\d{2}/.test(tgl || '')) return tgl || '';
+  const dt = new Date(Date.UTC(Number(tgl.slice(0, 4)), Number(tgl.slice(5, 7)) - 1, Number(tgl.slice(8, 10))));
+  return H[dt.getUTCDay()] + ', ' + Number(tgl.slice(8, 10)) + ' ' + B[Number(tgl.slice(5, 7)) - 1] + ' ' + tgl.slice(0, 4);
+}
+
 /* ---------- Hapus data yang salah input (Admin) ----------
  * Data yang sudah dipakai data lain tidak dihapus agar riwayat tetap utuh; Admin diarahkan untuk menonaktifkannya.
  * Berkas unggahan ikut dijadwalkan terhapus (dibersihkan cron harian dari penyimpanan). */
@@ -1934,7 +2227,7 @@ function configObj_() {
   Object.keys(CONFIG_DEFAULT).forEach(function (k) { o[k] = CONFIG_DEFAULT[k]; });
   baca_('Config').forEach(function (r) { o[r.Kunci] = r.Nilai; });
   if (!o.tahunAktif) o.tahunAktif = tahunPelajaranSekarang_();
-  ['kampus', 'jenjang', 'kelas', 'aspekWawancara', 'berkasWajib', 'instruksiDisposisi', 'kategoriSurat'].forEach(function (k) { o[k] = jsonAman_(o[k], jsonAman_(CONFIG_DEFAULT[k], [])); });
+  ['kampus', 'jenjang', 'kelas', 'aspekWawancara', 'berkasWajib', 'instruksiDisposisi', 'kategoriSurat', 'jenisRapat'].forEach(function (k) { o[k] = jsonAman_(o[k], jsonAman_(CONFIG_DEFAULT[k], [])); });
   o.sk = jsonAman_(o.sk, SK_DEFAULT);
   o.kop = jsonAman_(o.kop, KOP_DEFAULT);
   return o;

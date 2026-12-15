@@ -302,7 +302,8 @@ function linkWA(hp, pesan) {
 function chipStatus(s) {
   const w = { 'Draf': 'c-abu', 'Diajukan': 'c-kuning', 'Verifikasi': 'c-abu', 'Perlu dilengkapi': 'c-oranye', 'Wawancara': 'c-biru', 'Rapat': 'c-kuning', 'SK terbit': 'c-hijau', 'Ditolak': 'c-merah',
     'Baru': 'c-oranye', 'Diperbarui': 'c-biru', 'Didisposisikan': 'c-biru', 'Diproses': 'c-biru', 'Selesai': 'c-hijau', 'Konsep': 'c-abu', 'Menunggu sekretaris': 'c-kuning', 'Menunggu pimpinan': 'c-kuning',
-    'Perlu revisi': 'c-oranye', 'Disetujui': 'c-hijau', 'Final': 'c-hijau', 'Dibatalkan': 'c-merah', 'Berjalan': 'c-biru', 'Tertunda': 'c-oranye' }[s] || 'c-abu';
+    'Perlu revisi': 'c-oranye', 'Disetujui': 'c-hijau', 'Final': 'c-hijau', 'Dibatalkan': 'c-merah', 'Berjalan': 'c-biru', 'Tertunda': 'c-oranye', 'Terjadwal': 'c-biru', 'Hari ini': 'c-oranye', 'Menyusun notulen': 'c-kuning', 'Menunggu pengesahan': 'c-kuning', 'Disahkan': 'c-hijau',
+    'Hadir': 'c-hijau', 'Izin': 'c-kuning', 'Sakit': 'c-kuning', 'Alpa': 'c-merah', 'Belum': 'c-abu' }[s] || 'c-abu';
   return '<span class="chip ' + w + '">' + h(s) + '</span>';
 }
 const ALUR_AJU = ['Diajukan', 'Verifikasi', 'Wawancara', 'Rapat', 'SK terbit'];
@@ -522,6 +523,7 @@ function daftarMenu() {
     if (punya('Kabid') || punya('Admin')) add('Program Kerja', 'monitoring', 'Isi Monitoring', 'grafik');
     add('Program Kerja', 'laporan', 'Laporan', 'lap');
   }
+  if (punya('Kabid') || punya('Pimpinan') || punya('Admin') || punya('Sekretaris') || punya('Petugas Beasiswa')) add('Rapat', 'rapat-pondok', 'Rapat Pesantren', 'kal', (r.rapatMenunggu || 0) + (r.tugasRapat || 0));
   if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'santri', 'Data Santri', 'orang');
   if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'wali', 'Wali Santri', 'anak', r.waliMenunggu);
   if (punya('Admin')) add('Data', 'pengguna', 'Pengguna', 'kunci');
@@ -573,7 +575,7 @@ el('btnNotif').onclick = function () {
     d.onclick = function () {
       p.classList.add('sembunyi');
       api('bacaNotif', { ID: d.dataset.id }).then(terapkan).catch(function () {});
-      const t = d.dataset.t || ''; const tujuan = { 'pengajuan': staf() && !punya('Wali') ? 'pengajuan' : 'beranda', 'surat-masuk': 'surat-masuk', 'disposisi': 'surat-masuk', 'surat-keluar': 'surat-keluar', 'program': 'program', 'pengguna': 'pengguna', 'wali': 'wali' };
+      const t = d.dataset.t || ''; const tujuan = { 'pengajuan': staf() && !punya('Wali') ? 'pengajuan' : 'beranda', 'surat-masuk': 'surat-masuk', 'disposisi': 'surat-masuk', 'surat-keluar': 'surat-keluar', 'program': 'program', 'pengguna': 'pengguna', 'wali': 'wali', 'rapat-pondok': 'rapat-pondok' };
       const bag = t.split('#');
       if (bag[0] === 'pengajuan' && punya('Petugas Beasiswa')) buka('pengajuan/' + (bag[1] || ''));
       else buka((tujuan[bag[0]] || 'beranda') + (bag[1] && bag[0] !== 'pengajuan' ? '/' + bag[1] : ''));
@@ -581,7 +583,7 @@ el('btnNotif').onclick = function () {
   });
 };
 
-const JUDUL = { beranda: 'Beranda', ajukan: 'Pengajuan Subsidi / Beasiswa', anak: 'Data Anak', 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip & Buku Agenda',
+const JUDUL = { 'rapat-pondok': 'Rapat Pesantren', beranda: 'Beranda', ajukan: 'Pengajuan Subsidi / Beasiswa', anak: 'Data Anak', 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip & Buku Agenda',
   pengajuan: 'Pengajuan Subsidi & Beasiswa', rapat: 'Rapat Penetapan', penerima: 'Penerima & SK', program: 'Program Kerja Bidang', monitoring: 'Monitoring Bulanan',
   laporan: 'Laporan', santri: 'Data Santri', pengguna: 'Pengguna (Pengurus)', wali: 'Wali Santri', pengaturan: 'Pengaturan', log: 'Log Aktivitas', akun: 'Akun Saya' };
 
@@ -732,6 +734,8 @@ HAL.beranda = function () {
   if ((r.suratKeluar || {}).konsepSaya) tugas.push(['surat-keluar', 'Konsep surat Anda', r.suratKeluar.konsepSaya + ' perlu dilanjutkan', 'c-abu']);
   if (punya('Petugas Beasiswa') && ps['Diajukan']) tugas.push(['pengajuan', 'Pengajuan baru perlu diverifikasi', ps['Diajukan'] + ' pengajuan', 'c-kuning']);
   if (punya('Petugas Beasiswa') && ps['Rapat']) tugas.push(['rapat', 'Siap ditetapkan di rapat', ps['Rapat'] + ' pengajuan', 'c-kuning']);
+  if (r.rapatMenunggu) tugas.push(['rapat-pondok', 'Notulen rapat menunggu pengesahan', r.rapatMenunggu + ' rapat', 'c-biru']);
+  if (r.tugasRapat) tugas.push(['rapat-pondok', 'Tindak lanjut rapat untuk Anda', r.tugasRapat + ' tugas', 'c-oranye']);
   if ((punya('Admin') || punya('Petugas Beasiswa')) && r.waliMenunggu) tugas.push(['wali', 'Pendaftaran wali perlu disetujui', r.waliMenunggu + ' akun', 'c-oranye']);
   html += '<div class="dua"><section class="kartu kiri"><div class="kh"><h2>Menunggu tindakan Anda</h2></div>' +
     (tugas.length ? tugas.map(function (t) { return '<a href="#' + t[0] + '" data-buka="' + t[0] + '" style="display:flex;gap:10px;align-items:center;border:1px solid #edf2ee;border-radius:12px;padding:11px 13px;margin-bottom:8px;text-decoration:none;color:inherit"><span class="chip ' + t[3] + '">' + h(t[2]) + '</span><b style="flex:1;font-size:13.5px">' + h(t[1]) + '</b><span class="ket">Buka ›</span></a>'; }).join('') : '<div class="kosong">Tidak ada yang menunggu. Alhamdulillah.</div>') + '</section>';
@@ -741,6 +745,8 @@ HAL.beranda = function () {
       const n = ps[k] || 0, p = pj.total ? Math.round(n / pj.total * 100) : 0;
       return '<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;margin:5px 0"><span style="width:110px">' + k + '</span><div class="bar" style="flex:1"><i style="width:' + p + '%"></i></div><b style="width:30px;text-align:right">' + n + '</b></div>';
     }).join('') + '<div class="ket" style="margin-top:6px">Subsidi pondok untuk penerima SK: <b>' + rp(pj.subsidiBulanan) + '</b> / bulan</div></div></section></div>';
+  if ((r.rapat || []).length) html += '<section class="kartu"><div class="kh"><h2>Rapat 14 hari ke depan</h2><a href="#rapat-pondok" data-buka="rapat-pondok" class="ket">Semua rapat ›</a></div><table class="tabel"><tbody>' +
+    r.rapat.map(function (x) { return '<tr style="cursor:pointer" data-buka="rapat-pondok/' + x.ID + '"><td style="white-space:nowrap"><b>' + h(tglPendek(x.Tanggal)) + '</b><div class="ket">' + h(x.Mulai || '') + '</div></td><td><b>' + h(x.Judul) + '</b><div class="ket">' + h(x.Jenis) + (x.Tempat ? ' · ' + h(x.Tempat) : '') + '</div></td>' + (x.Tanggal === hariIni() ? '<td><span class="chip c-oranye">Hari ini</span></td>' : '<td></td>') + '</tr>'; }).join('') + '</tbody></table></section>';
   el('isi').innerHTML = html;
   el('isi').querySelectorAll('[data-buka]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); buka(a.dataset.buka); }; });
 };
@@ -1954,6 +1960,311 @@ HAL.pengguna = function () {
     gambar();
   }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
 };
+
+/* =========================================================
+ *  RAPAT PESANTREN: jadwal, undangan, daftar hadir, notulen, tindak lanjut
+ * ========================================================= */
+const HARI_ID = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+function tglHari(t) { if (!/^\d{4}-\d{2}-\d{2}/.test(t || '')) return t || ''; const d = new Date(t.slice(0, 10) + 'T00:00:00'); return HARI_ID[d.getDay()] + ', ' + tgl(t); }
+function tglPendek(t) { if (!/^\d{4}-\d{2}-\d{2}/.test(t || '')) return t || ''; const d = new Date(t.slice(0, 10) + 'T00:00:00'); return HARI_ID[d.getDay()].slice(0, 3) + ', ' + Number(t.slice(8, 10)) + ' ' + BLN3[Number(t.slice(5, 7)) - 1]; }
+function bolehBuatRapat() { return punya('Admin') || punya('Sekretaris') || punya('Pimpinan') || punya('Kabid'); }
+function labelStatusRapat(r) { return r.Status === 'Terjadwal' && r.Tanggal < hariIni() ? 'Menyusun notulen' : (r.Status === 'Terjadwal' && r.Tanggal === hariIni() ? 'Hari ini' : r.Status); }
+function urlHadir(id) { return location.origin + '/#rapat-pondok/' + id + '/hadir'; }
+
+HAL['rapat-pondok'] = function (param) {
+  const bag = String(param || '').split('/');
+  if (bag[0]) return detailRapat(bag[0], bag[1] === 'hadir');
+  api('dataRapat', { Tahun: S.cache.tahunRapat || '' }).then(function (D) {
+    S.cache.rapat = D; S.cache.tahunRapat = D.tahun;
+    const jenis = S.st.config.jenisRapat || [], fj = S.cache.jenisRapatF || '';
+    const daftar = D.rapat.filter(function (r) { return !fj || r.Jenis === fj; });
+    let html = '<div class="baris" style="justify-content:space-between"><div class="baris"><label class="ket">Tahun <select class="inp" id="rpTh" style="width:auto;min-height:36px">' + D.tahunAda.map(function (t) { return '<option' + (t === D.tahun ? ' selected' : '') + '>' + h(t) + '</option>'; }).join('') + '</select></label>' +
+      '<select class="inp" id="rpJn" style="width:auto;min-height:36px"><option value="">Semua jenis rapat</option>' + jenis.map(function (j) { return '<option' + (j === fj ? ' selected' : '') + '>' + h(j) + '</option>'; }).join('') + '</select></div>' +
+      (bolehBuatRapat() ? '<button class="btn" id="rpBaru">+ Jadwalkan rapat</button>' : '') + '</div>';
+    if (D.tugasSaya.length) html += '<section class="kartu"><h2>Tindak lanjut untuk Anda</h2>' + D.tugasSaya.map(function (t) {
+      return '<div class="baris" style="justify-content:space-between;border:1px solid #edf2ee;border-radius:12px;padding:10px 12px;margin-bottom:6px"><div><b>' + h(t.Tugas) + '</b><div class="ket">Rapat: ' + h(t.Rapat) + (t.Tenggat ? ' · tenggat ' + h(tgl(t.Tenggat)) : '') + '</div></div><div class="baris"><button class="btn2 btnK" data-buka="rapat-pondok/' + t.RapatID + '">Buka rapat</button><button class="btn btnK" data-tl="' + t.ID + '">Tandai selesai</button></div></div>';
+    }).join('') + '</section>';
+    html += '<section class="kartu"><h2>Daftar rapat ' + h(D.tahun) + '</h2>' + (daftar.length ? '<div class="gulir"><table class="tabel"><thead><tr><th>Waktu</th><th>Rapat</th><th>Peserta</th><th>Tindak lanjut</th><th>Status</th></tr></thead><tbody>' + daftar.map(function (r) {
+      const hd = r.Hadir || {}, isi = (hd.Hadir || 0) + (hd.Izin || 0) + (hd.Sakit || 0) + (hd.Alpa || 0);
+      return '<tr style="cursor:pointer" data-buka="rapat-pondok/' + r.ID + '"><td style="white-space:nowrap"><b>' + h(tglPendek(r.Tanggal)) + '</b><div class="ket">' + h(r.Tanggal.slice(0, 4)) + (r.Mulai ? ' · ' + h(r.Mulai) : '') + '</div></td>' +
+        '<td><b>' + h(r.Judul) + '</b><div class="ket">' + h(r.Jenis) + (r.Tempat ? ' · ' + h(r.Tempat) : '') + (r.BidangID ? ' · ' + h(namaBidang(r.BidangID)) : '') + '</div></td>' +
+        '<td>' + r.Peserta + ' orang' + (isi ? '<div class="ket">' + (hd.Hadir || 0) + ' hadir' + (hd.Izin || hd.Sakit ? ', ' + ((hd.Izin || 0) + (hd.Sakit || 0)) + ' izin/sakit' : '') + (hd.Alpa ? ', ' + hd.Alpa + ' alpa' : '') + '</div>' : '') + '</td>' +
+        '<td>' + (r.TL ? r.TLSelesai + '/' + r.TL + ' selesai' : '<span class="ket">–</span>') + '</td><td>' + chipStatus(labelStatusRapat(r)) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="kosong">Belum ada rapat' + (fj ? ' jenis ini' : '') + ' pada tahun ' + h(D.tahun) + '.</div>') + '</section>';
+    el('isi').innerHTML = html;
+    el('rpTh').onchange = function () { S.cache.tahunRapat = this.value; HAL['rapat-pondok'](); };
+    el('rpJn').onchange = function () { S.cache.jenisRapatF = this.value; HAL['rapat-pondok'](); };
+    if (el('rpBaru')) el('rpBaru').onclick = function () { formRapat(null); };
+    el('isi').querySelectorAll('[data-buka]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); e.stopPropagation(); buka(a.dataset.buka); }; });
+    el('isi').querySelectorAll('[data-tl]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); api('selesaiTindakLanjut', { ID: b.dataset.tl }).then(function () { toast('Tindak lanjut ditandai selesai.'); muatUlang(); HAL['rapat-pondok'](); }).catch(function (x) { toast(x.message, true); }); }; });
+  }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
+};
+
+/** Form jadwal rapat. salin = data rapat sebelumnya untuk "Jadwalkan rapat berikutnya". */
+function formRapat(r, salin) {
+  const x = r || salin || {}, staf = (S.st.staf || []).slice().sort(function (a, b) { return a.Nama.localeCompare(b.Nama); });
+  const kabidSaja = punya('Kabid') && !punya('Admin') && !punya('Sekretaris') && !punya('Pimpinan');
+  const pilih = {}; (x.peserta || []).forEach(function (p) { if (p.UserID) pilih[p.UserID] = 1; });
+  const tamu = (x.peserta || []).filter(function (p) { return !p.UserID; }).map(function (p) { return [p.Nama, p.Jabatan, p.NoHP].filter(String).join(' | '); }).join('\n');
+  const jenis = S.st.config.jenisRapat || ['Rapat Insidental'];
+  const bidang = (S.st.bidang || []).filter(function (b) { return b.Aktif === 'Ya'; });
+  bukaModal('<h3>' + (r ? 'Ubah jadwal rapat' : (salin ? 'Jadwalkan rapat berikutnya' : 'Jadwalkan rapat')) + '</h3>' +
+    '<div class="grid"><div class="medan"><label for="rjJenis">Jenis rapat</label><select id="rjJenis">' + jenis.map(function (j) { return '<option' + (j === x.Jenis ? ' selected' : '') + '>' + h(j) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="medan"><label for="rjBid">Bidang (rapat internal)</label><select id="rjBid"' + (kabidSaja ? ' disabled' : '') + '><option value="">– Semua / pesantren –</option>' + bidang.map(function (b) { return '<option value="' + b.ID + '"' + (b.ID === (kabidSaja ? S.st.saya.BidangID : x.BidangID) ? ' selected' : '') + '>' + h(b.Nama) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="medan"><label for="rjJudul">Judul / perihal rapat <span class="wajib">*</span></label><input id="rjJudul" value="' + h(x.Judul || '') + '" placeholder="mis. Rapat rutin kepala bidang bulan Januari"></div>' +
+    '<div class="grid"><div class="medan"><label for="rjTgl">Tanggal <span class="wajib">*</span></label><input type="date" id="rjTgl" value="' + h(r ? x.Tanggal : '') + '"></div>' +
+    '<div class="medan"><label>Jam</label><div class="baris"><input type="time" id="rjMulai" value="' + h(x.Mulai || '') + '" style="flex:1"> s.d. <input type="time" id="rjSelesai" value="' + h(x.Selesai || '') + '" style="flex:1"></div></div></div>' +
+    '<div class="grid"><div class="medan"><label for="rjTempat">Tempat</label><input id="rjTempat" value="' + h(x.Tempat || '') + '" placeholder="mis. Aula Kampus I"></div>' +
+    '<div class="medan"><label for="rjPim">Pimpinan rapat</label><input id="rjPim" value="' + h(x.PimpinanRapat || '') + '"></div></div>' +
+    '<div class="medan"><label for="rjNot">Notulis</label><select id="rjNot"><option value="">– belum ditunjuk –</option>' + staf.map(function (u) { return '<option value="' + u.ID + '"' + (u.ID === x.NotulisID ? ' selected' : '') + '>' + h(u.Nama) + '</option>'; }).join('') + '</select><div class="ket">Notulis boleh mengisi daftar hadir, notulen, tindak lanjut, dan lampiran.</div></div>' +
+    '<div class="medan"><label for="rjAgenda">Agenda (satu per baris)</label><textarea id="rjAgenda" rows="4" placeholder="Pembukaan\nLaporan tiap bidang\nEvaluasi program\nLain-lain">' + h((x.Agenda || []).join('\n')) + '</textarea></div>' +
+    '<div class="medan"><label>Peserta dari akun pengurus</label><div class="baris" style="margin-bottom:6px;flex-wrap:wrap"><button type="button" class="btn2 btnK" data-cepat="kabid">Semua Kabid</button><button type="button" class="btn2 btnK" data-cepat="semua">Semua pengurus</button>' +
+      '<select class="inp" id="rjCepatBid" style="width:auto;min-height:32px"><option value="">+ Satu bidang…</option>' + bidang.map(function (b) { return '<option value="' + b.ID + '">' + h(b.Nama) + '</option>'; }).join('') + '</select><button type="button" class="btn2 btnK" data-cepat="kosong">Kosongkan</button><span class="ket" id="rjJml"></span></div>' +
+      '<input class="inp" id="rjCari" placeholder="Cari nama…" style="min-height:34px;margin-bottom:6px"><div id="rjDaftar" style="max-height:200px;overflow:auto;border:1px solid #e3ebe5;border-radius:10px;padding:6px 10px">' +
+      staf.map(function (u) { return '<label class="baris rjP" data-n="' + h(u.Nama.toLowerCase()) + '" style="gap:6px;margin:3px 0"><input type="checkbox" value="' + u.ID + '" data-bid="' + h(u.BidangID || '') + '" data-kabid="' + (u.peran.indexOf('Kabid') >= 0 ? 1 : 0) + '"' + (pilih[u.ID] ? ' checked' : '') + '><span>' + h(u.Nama) + ' <span class="ket">' + h(u.Jabatan || u.peran.join(', ')) + '</span></span></label>'; }).join('') + '</div></div>' +
+    '<div class="medan"><label for="rjTamu">Tamu / peserta tanpa akun (satu per baris: Nama | Jabatan | No HP)</label><textarea id="rjTamu" rows="3" placeholder="Bapak Fulan | Ketua Komite | 0812xxxx">' + h(tamu) + '</textarea></div>' +
+    '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="rjS">' + (r ? 'Simpan perubahan' : 'Jadwalkan & kirim undangan') + '</button></div>', function (m) {
+    const kotak = function () { return Array.prototype.slice.call(m.querySelectorAll('#rjDaftar input')); };
+    const hitung = function () { el('rjJml').textContent = kotak().filter(function (c) { return c.checked; }).length + ' dipilih'; };
+    m.querySelectorAll('[data-cepat]').forEach(function (b) { b.onclick = function () { const k = b.dataset.cepat; kotak().forEach(function (c) { if (k === 'kosong') c.checked = false; else if (k === 'semua') c.checked = true; else if (k === 'kabid' && c.dataset.kabid === '1') c.checked = true; }); hitung(); }; });
+    el('rjCepatBid').onchange = function () { const v = this.value; kotak().forEach(function (c) { if (v && c.dataset.bid === v) c.checked = true; }); this.value = ''; hitung(); };
+    el('rjCari').oninput = function () { const q = this.value.toLowerCase(); m.querySelectorAll('.rjP').forEach(function (l) { l.style.display = !q || l.dataset.n.indexOf(q) >= 0 ? '' : 'none'; }); };
+    m.querySelectorAll('#rjDaftar input').forEach(function (c) { c.onchange = hitung; }); hitung();
+    el('rjS').onclick = function () {
+      const peserta = kotak().filter(function (c) { return c.checked; }).map(function (c) { return { UserID: c.value }; })
+        .concat(el('rjTamu').value.split('\n').map(function (l) { const b = l.split('|').map(function (z) { return z.trim(); }); return { Nama: b[0], Jabatan: b[1] || '', NoHP: b[2] || '' }; }).filter(function (t) { return t.Nama; }));
+      const data = { ID: r ? r.ID : '', Jenis: el('rjJenis').value, BidangID: el('rjBid').value, Judul: el('rjJudul').value, Tanggal: el('rjTgl').value, Mulai: el('rjMulai').value, Selesai: el('rjSelesai').value,
+        Tempat: el('rjTempat').value, PimpinanRapat: el('rjPim').value, NotulisID: el('rjNot').value, Agenda: el('rjAgenda').value.split('\n').map(function (z) { return z.trim(); }).filter(String), Peserta: peserta };
+      el('rjS').disabled = true;
+      api('simpanRapat', data).then(function (res) { tutupModal(); toast(r ? 'Jadwal rapat diperbarui.' : 'Rapat dijadwalkan. Peserta yang punya akun mendapat pemberitahuan.'); muatUlang(); buka('rapat-pondok/' + res.ID); })
+        .catch(function (e) { el('rjS').disabled = false; toast(e.message, true); });
+    };
+  });
+}
+
+function detailRapat(id, mintaHadir) {
+  api('detailRapat', { ID: id }).then(function (R) {
+    S.cache.rapatIni = R;
+    const iz = R.izin, ubahNotulen = iz.notulen && (R.Status === 'Terjadwal' || (punya('Admin') && R.Status === 'Menunggu pengesahan'));
+    const saya = R.peserta.find(function (p) { return p.UserID === S.st.saya.ID; });
+    const hit = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0, '': 0 }; R.peserta.forEach(function (p) { hit[p.Hadir || ''] = (hit[p.Hadir || ''] || 0) + 1; });
+    const staf = (S.st.staf || []).slice().sort(function (a, b) { return a.Nama.localeCompare(b.Nama); });
+    let html = '<div class="baris" style="margin-bottom:8px"><a href="#rapat-pondok" data-buka="rapat-pondok" class="ket">‹ Daftar rapat</a></div>';
+    html += '<section class="kartu"><div class="kh" style="align-items:flex-start"><div><h2 style="margin-bottom:4px">' + h(R.Judul) + '</h2><div class="ket">' + h(R.Jenis) + (R.BidangID ? ' · ' + h(namaBidang(R.BidangID)) : '') + '</div></div>' + chipStatus(labelStatusRapat(R)) + '</div>' +
+      '<table class="tabel" style="margin-top:6px"><tbody>' +
+      '<tr><td style="width:150px" class="ket">Hari, tanggal</td><td><b>' + h(tglHari(R.Tanggal)) + '</b></td></tr>' +
+      '<tr><td class="ket">Waktu</td><td>' + h(R.Mulai || '–') + (R.Selesai ? ' s.d. ' + h(R.Selesai) : ' s.d. selesai') + ' WIB</td></tr>' +
+      '<tr><td class="ket">Tempat</td><td>' + h(R.Tempat || '–') + '</td></tr>' +
+      '<tr><td class="ket">Pimpinan rapat</td><td>' + h(R.PimpinanRapat || '–') + '</td></tr>' +
+      '<tr><td class="ket">Notulis</td><td>' + h(namaStaf(R.NotulisID) || '–') + '</td></tr>' +
+      '<tr><td class="ket">Undangan</td><td>' + (R.UndanganNomor ? 'Nomor <b>' + h(R.UndanganNomor) + '</b> · ' + h(tgl(R.UndanganTanggal)) : '<span class="ket">Belum diterbitkan</span>') + '</td></tr>' +
+      (R.DisahkanOleh ? '<tr><td class="ket">Disahkan</td><td>' + h(R.DisahkanOleh) + ' · ' + h(tglJam(R.DisahkanPada)) + '</td></tr>' : '') +
+      '</tbody></table>' +
+      (R.CatatanPengesahan && R.Status !== 'Disahkan' ? '<div class="peringatan" style="margin-top:8px"><b>' + (R.Status === 'Dibatalkan' ? 'Alasan pembatalan' : 'Catatan pimpinan') + ':</b> ' + h(R.CatatanPengesahan) + '</div>' : '') +
+      (R.CatatanPengesahan && R.Status === 'Disahkan' ? '<div class="info" style="margin-top:8px"><b>Catatan pengesahan:</b> ' + h(R.CatatanPengesahan) + '</div>' : '') +
+      '<div class="baris" style="flex-wrap:wrap;margin-top:12px">' +
+        (iz.kelola && R.Status === 'Terjadwal' ? '<button class="btn2 btnK" id="rdUbah">Ubah jadwal & peserta</button>' : '') +
+        (bolehBuatRapat() ? '<button class="btn2 btnK" id="rdSalin">Jadwalkan rapat berikutnya</button>' : '') +
+        (iz.kelola && R.Status !== 'Dibatalkan' ? '<button class="btn2 btnK" id="rdUnd">' + (R.UndanganNomor ? 'Cetak undangan' : 'Terbitkan undangan (nomor)') + '</button><button class="btn2 btnK" id="rdWA">WA undangan</button>' : '') +
+        (iz.notulen && R.Status === 'Terjadwal' ? '<button class="btn2 btnK" id="rdQR">QR presensi</button>' : '') +
+        '<button class="btn2 btnK" id="rdDH">Daftar hadir PDF</button><button class="btn2 btnK" id="rdNot">Notulen PDF</button>' +
+        (iz.kelola && R.Status === 'Terjadwal' ? '<button class="btnM btnK" id="rdBatal">Batalkan rapat</button>' : '') +
+        (iz.kelola && R.Status !== 'Disahkan' && !R.UndanganNomor ? '<button class="btnM btnK" id="rdHapus">Hapus</button>' : '') +
+        (punya('Admin') && ['Disahkan', 'Dibatalkan', 'Menunggu pengesahan'].indexOf(R.Status) >= 0 ? '<button class="btn2 btnK" id="rdBuka">Buka kembali (Admin)</button>' : '') +
+      '</div></section>';
+    if (saya && iz.presensi) html += '<section class="kartu" style="border:2px solid #1d7a46">' + (saya.Hadir === 'Hadir' ? '<b>✓ Anda tercatat hadir</b> <span class="ket">' + h(tglJam(saya.WaktuHadir)) + '</span>' : '<div class="baris" style="justify-content:space-between"><div><b>Rapat berlangsung hari ini.</b><div class="ket">Tekan tombol untuk mencatat kehadiran Anda.</div></div><button class="btn" id="rdHadirSaya">Saya hadir</button></div>') + '</section>';
+    if (R.Status === 'Menunggu pengesahan' && iz.sahkan) html += '<section class="kartu" style="border:2px solid #2f6db5"><h2>Pengesahan notulen</h2><div class="medan"><label for="rdCat">Catatan (wajib bila minta revisi)</label><textarea id="rdCat" rows="2"></textarea></div><div class="baris" style="justify-content:flex-end"><button class="btnM" id="rdRevisi">Minta revisi</button><button class="btn" id="rdSahkan">Sahkan notulen</button></div></section>';
+    // Agenda
+    html += '<div class="dua"><section class="kartu kiri"><h2>Agenda</h2>' + (R.Agenda.length ? '<ol style="margin:0;padding-left:20px">' + R.Agenda.map(function (a) { return '<li style="margin:3px 0">' + h(a) + '</li>'; }).join('') + '</ol>' : '<div class="ket">Agenda belum diisi.</div>') + '</section>';
+    // Daftar hadir
+    html += '<section class="kartu kanan"><div class="kh"><h2>Daftar hadir</h2><span class="ket">' + hit.Hadir + ' hadir · ' + (hit.Izin + hit.Sakit) + ' izin/sakit · ' + hit.Alpa + ' alpa' + (hit[''] ? ' · ' + hit[''] + ' belum' : '') + '</span></div>' +
+      (ubahNotulen ? '<div class="baris" style="justify-content:flex-end;margin-bottom:6px"><button class="btn2 btnK" id="rdSemuaHadir">Tandai semua hadir</button></div>' : '') +
+      '<div class="gulir" style="max-height:360px"><table class="tabel"><tbody>' + R.peserta.map(function (p) {
+        return '<tr><td><b>' + h(p.Nama) + '</b>' + (p.Tamu ? ' <span class="chip c-abu">Tamu</span>' : '') + '<div class="ket">' + h(p.Jabatan) + '</div></td><td style="width:130px">' +
+          (ubahNotulen ? '<select class="inp hdr" data-p="' + p.ID + '" style="min-height:32px">' + ['', 'Hadir', 'Izin', 'Sakit', 'Alpa'].map(function (v) { return '<option value="' + v + '"' + (v === (p.Hadir || '') ? ' selected' : '') + '>' + (v || '– belum –') + '</option>'; }).join('') + '</select>' : (p.Hadir ? chipStatus(p.Hadir) : '<span class="ket">–</span>')) +
+          (p.Hadir === 'Hadir' && p.WaktuHadir ? '<div class="ket">' + h(p.WaktuHadir.slice(11, 16)) + (p.Cara === 'mandiri' ? ' · mandiri' : '') + '</div>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div></section></div>';
+    // Notulen
+    const bahas = R.Agenda.map(function (a) { const x = R.Pembahasan.find(function (b) { return b.agenda === a; }); return { agenda: a, isi: x ? x.isi : '' }; });
+    R.Pembahasan.forEach(function (b) { if (R.Agenda.indexOf(b.agenda) < 0) bahas.push(b); });
+    if (!bahas.length) bahas.push({ agenda: 'Pembahasan', isi: '' });
+    html += '<section class="kartu"><div class="kh"><h2>Notulen</h2>' + (R.Status === 'Disahkan' ? chipStatus('Disahkan') : '') + '</div>' +
+      bahas.map(function (b, i) { return '<div class="medan"><label for="nb' + i + '">' + (i + 1) + '. ' + h(b.agenda) + '</label>' + (ubahNotulen ? '<textarea id="nb' + i + '" class="nbIsi" data-agenda="' + h(b.agenda) + '" rows="3" placeholder="Ringkasan pembahasan…">' + h(b.isi) + '</textarea>' : '<div style="white-space:pre-wrap">' + (h(b.isi) || '<span class="ket">–</span>') + '</div>') + '</div>'; }).join('') +
+      '<div class="medan"><label for="nbKep">Keputusan / kesimpulan rapat</label>' + (ubahNotulen ? '<textarea id="nbKep" rows="4" placeholder="1. …\n2. …">' + h(R.Keputusan) + '</textarea>' : '<div style="white-space:pre-wrap">' + (h(R.Keputusan) || '<span class="ket">–</span>') + '</div>') + '</div></section>';
+    // Tindak lanjut
+    html += '<section class="kartu"><div class="kh"><h2>Tindak lanjut</h2>' + (ubahNotulen ? '<button class="btn2 btnK" id="tlTambah">+ Baris</button>' : '') + '</div><div id="tlWadah">' +
+      (ubahNotulen ? '' : (R.tindakLanjut.length ? '<table class="tabel"><thead><tr><th>Tugas</th><th>PJ</th><th>Tenggat</th><th>Status</th></tr></thead><tbody>' + R.tindakLanjut.map(function (t) {
+        const milik = t.PJID === S.st.saya.ID;
+        return '<tr><td>' + h(t.Tugas) + '</td><td>' + h(t.PJNama) + '</td><td>' + h(t.Tenggat ? tgl(t.Tenggat) : '–') + '</td><td>' + chipStatus(t.Status) + (milik && t.Status !== 'Selesai' ? ' <button class="btn btnK" data-tlok="' + t.ID + '">Selesai</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="ket">Tidak ada tindak lanjut.</div>')) + '</div></section>';
+    // Lampiran
+    html += '<section class="kartu"><div class="kh"><h2>Lampiran & foto</h2>' + (ubahNotulen || (iz.notulen && R.Status === 'Terjadwal') ? '<button class="btn2 btnK" id="lpUnggah">+ Unggah</button>' : '') + '</div><div id="lpWadah">' + htmlBerkas(R.berkas, ubahNotulen) + '</div><div class="ket">Foto (JPG/PNG) atau PDF, maks. 1,5 MB. Lampiran dihapus otomatis 2 tahun setelah diunggah.</div></section>';
+    if (ubahNotulen) html += '<div class="baris" style="justify-content:flex-end;position:sticky;bottom:0;background:linear-gradient(transparent,#f4f7f5 30%);padding:12px 0"><button class="btn2" id="rdSimpan">Simpan notulen</button>' + (R.Status === 'Terjadwal' ? '<button class="btn" id="rdAjukan">Simpan & ajukan pengesahan</button>' : '') + '</div>';
+    el('isi').innerHTML = html;
+
+    // ---- interaksi
+    el('isi').querySelectorAll('[data-buka]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); buka(a.dataset.buka); }; });
+    const segar = function (D) { if (D) S.cache.rapatIni = D; muatUlang(); detailRapat(id); };
+    const on = function (i, f) { if (el(i)) el(i).onclick = f; };
+    on('rdUbah', function () { formRapat(R); });
+    on('rdSalin', function () { formRapat(null, R); });
+    on('rdUnd', function () {
+      const cetak = function () { cetakDokRapat('undangan', S.cache.rapatIni); };
+      if (R.UndanganNomor) return cetak();
+      konfirmasi('Terbitkan nomor surat undangan untuk rapat ini? Nomor diambil dari jenis surat <b>Undangan</b> dan tercatat di buku agenda Surat Keluar.', function () {
+        api('undanganRapat', { ID: R.ID }).then(function (D) { S.cache.rapatIni = D; toast('Nomor undangan: ' + D.UndanganNomor); cetakDokRapat('undangan', D); detailRapat(id); }).catch(function (e) { toast(e.message, true); });
+      }, 'Terbitkan');
+    });
+    on('rdWA', function () { waUndanganRapat(R); });
+    on('rdQR', function () { qrPresensi(R); });
+    on('rdDH', function () { cetakDokRapat('hadir', R); });
+    on('rdNot', function () { cetakDokRapat('notulen', R); });
+    on('rdBatal', function () {
+      bukaModal('<h3>Batalkan rapat?</h3><div class="medan"><label for="btlAl">Alasan (dikirim ke peserta)</label><textarea id="btlAl" rows="2"></textarea></div><div class="aksi"><button class="btn2" onclick="tutupModal()">Kembali</button><button class="btnM" id="btlY">Batalkan rapat</button></div>', function () {
+        el('btlY').onclick = function () { api('alurRapat', { ID: R.ID, aksi: 'batal', Catatan: el('btlAl').value }).then(function (D) { tutupModal(); toast('Rapat dibatalkan.'); segar(D); }).catch(function (e) { toast(e.message, true); }); };
+      });
+    });
+    on('rdHapus', function () { konfirmasi('Hapus rapat <b>' + h(R.Judul) + '</b> beserta peserta dan notulennya?', function () { api('alurRapat', { ID: R.ID, aksi: 'hapus' }).then(function () { toast('Rapat dihapus.'); muatUlang(); buka('rapat-pondok'); }).catch(function (e) { toast(e.message, true); }); }, 'Hapus', true); });
+    on('rdBuka', function () { konfirmasi('Buka kembali rapat ini agar notulen bisa diubah lagi?', function () { api('alurRapat', { ID: R.ID, aksi: 'bukaLagi' }).then(segar).catch(function (e) { toast(e.message, true); }); }); });
+    on('rdHadirSaya', function () { api('presensiRapat', { ID: R.ID }).then(function (D) { toast('Kehadiran Anda tercatat. Jazakumullahu khairan.'); segar(D); }).catch(function (e) { toast(e.message, true); }); });
+    on('rdSahkan', function () { api('alurRapat', { ID: R.ID, aksi: 'sahkan', Catatan: el('rdCat').value }).then(function (D) { toast('Notulen disahkan.'); segar(D); }).catch(function (e) { toast(e.message, true); }); });
+    on('rdRevisi', function () { api('alurRapat', { ID: R.ID, aksi: 'revisi', Catatan: el('rdCat').value }).then(function (D) { toast('Permintaan revisi dikirim ke notulis.'); segar(D); }).catch(function (e) { toast(e.message, true); }); });
+    on('rdSemuaHadir', function () { el('isi').querySelectorAll('.hdr').forEach(function (s) { if (!s.value) s.value = 'Hadir'; }); toast('Peserta yang belum diisi ditandai hadir. Klik Simpan notulen.'); });
+    el('isi').querySelectorAll('[data-tlok]').forEach(function (b) { b.onclick = function () { api('selesaiTindakLanjut', { ID: b.dataset.tlok }).then(function () { toast('Tindak lanjut selesai.'); segar(); }).catch(function (e) { toast(e.message, true); }); }; });
+    pasangBerkas(el('lpWadah'), function () { segar(); });
+    on('lpUnggah', function () { pilihUnggah({ Pemilik: 'rapat', PemilikID: R.ID, Jenis: 'Lampiran' }, function () { segar(); }); });
+    if (ubahNotulen) {
+      const barisTL = function (t) {
+        t = t || {};
+        return '<div class="tlB baris" data-id="' + h(t.ID || '') + '" style="gap:6px;margin-bottom:6px;flex-wrap:wrap;border-bottom:1px dashed #e3ebe5;padding-bottom:6px"><input class="inp tlTugas" style="flex:3;min-width:200px;min-height:34px" placeholder="Tugas" value="' + h(t.Tugas || '') + '">' +
+          '<select class="inp tlPJ" style="flex:2;min-width:150px;min-height:34px"><option value="">– PJ –</option>' + staf.map(function (u) { return '<option value="' + u.ID + '"' + (u.ID === t.PJID ? ' selected' : '') + '>' + h(u.Nama) + '</option>'; }).join('') + '</select>' +
+          '<input type="date" class="inp tlTgl" style="flex:1;min-width:130px;min-height:34px" value="' + h(t.Tenggat || '') + '"><label class="baris" style="gap:4px"><input type="checkbox" class="tlOk"' + (t.Status === 'Selesai' ? ' checked' : '') + '> Selesai</label><button type="button" class="btnM btnK tlHapus" aria-label="Hapus baris">×</button></div>';
+      };
+      el('tlWadah').innerHTML = R.tindakLanjut.map(barisTL).join('') || barisTL();
+      const pasangTL = function () { el('tlWadah').querySelectorAll('.tlHapus').forEach(function (b) { b.onclick = function () { b.closest('.tlB').remove(); }; }); };
+      pasangTL();
+      on('tlTambah', function () { el('tlWadah').insertAdjacentHTML('beforeend', barisTL()); pasangTL(); });
+      const kumpul = function () {
+        const hadir = {}; el('isi').querySelectorAll('.hdr').forEach(function (s) { hadir[s.dataset.p] = s.value; });
+        return { ID: R.ID, Hadir: hadir, Keputusan: el('nbKep').value,
+          Pembahasan: Array.prototype.map.call(el('isi').querySelectorAll('.nbIsi'), function (t) { return { agenda: t.dataset.agenda, isi: t.value }; }),
+          TindakLanjut: Array.prototype.map.call(el('tlWadah').querySelectorAll('.tlB'), function (b) { return { ID: b.dataset.id, Tugas: b.querySelector('.tlTugas').value, PJID: b.querySelector('.tlPJ').value, Tenggat: b.querySelector('.tlTgl').value, Status: b.querySelector('.tlOk').checked ? 'Selesai' : 'Belum' }; }) };
+      };
+      on('rdSimpan', function () { api('simpanNotulen', kumpul()).then(function (D) { toast('Notulen tersimpan.'); segar(D); }).catch(function (e) { toast(e.message, true); }); });
+      on('rdAjukan', function () { api('simpanNotulen', kumpul()).then(function () { return api('alurRapat', { ID: R.ID, aksi: 'ajukan' }); }).then(function (D) { toast('Notulen diajukan ke pimpinan untuk disahkan.'); segar(D); }).catch(function (e) { toast(e.message, true); segar(); }); });
+    }
+    if (mintaHadir && saya && iz.presensi && saya.Hadir !== 'Hadir') setTimeout(function () { if (el('rdHadirSaya')) el('rdHadirSaya').focus(); }, 50);
+  }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
+}
+
+function pesanUndanganWA(R, p) {
+  return "Assalamu'alaikum " + (p.Nama || '') + ".\n\nDengan hormat, kami mengundang Bapak/Ibu untuk menghadiri *" + R.Judul + "*" + (R.UndanganNomor ? ' (undangan no. ' + R.UndanganNomor + ')' : '') + ":\n" +
+    '• Hari, tanggal: ' + tglHari(R.Tanggal) + '\n• Waktu: ' + (R.Mulai || '…') + ' WIB s.d. ' + (R.Selesai || 'selesai') + '\n• Tempat: ' + (R.Tempat || '…') + '\n' +
+    (R.Agenda.length ? '• Agenda:\n' + R.Agenda.map(function (a, i) { return '   ' + (i + 1) + '. ' + a; }).join('\n') + '\n' : '') +
+    (p.UserID ? '\nDetail & presensi: ' + location.origin + '/#rapat-pondok/' + R.ID + '\n' : '') +
+    '\nMengingat pentingnya acara tersebut, kami mohon kehadiran Bapak/Ibu tepat waktu. Jazakumullahu khairan.\n– Sekretariat ' + (S.st.config.namaLembaga || "PP Al I'tisham");
+}
+function waUndanganRapat(R) {
+  const ada = R.peserta.filter(function (p) { return p.NoHP || (S.st.staf || []).some(function (u) { return u.ID === p.UserID && u.NoHP; }); });
+  const hp = function (p) { if (p.NoHP) return p.NoHP; const u = (S.st.staf || []).find(function (z) { return z.ID === p.UserID; }); return u ? u.NoHP : ''; };
+  S.cache.waRapat = S.cache.waRapat || {};
+  bukaModal('<h3>Undangan WA (' + ada.length + ' peserta)</h3><p class="ket" style="margin-top:0">Klik <b>Kirim</b> satu per satu; WhatsApp terbuka dengan pesan undangan siap kirim.' + (R.peserta.length - ada.length ? ' <b>' + (R.peserta.length - ada.length) + '</b> peserta belum punya nomor HP.' : '') + '</p>' +
+    '<div class="gulir" style="max-height:360px"><table class="tabel"><tbody>' + ada.map(function (p) {
+      const k = R.ID + p.ID, sdh = S.cache.waRapat[k];
+      return '<tr><td><b>' + h(p.Nama) + '</b><div class="ket">' + h(p.Jabatan) + ' · ' + h(hp(p)) + '</div></td><td style="text-align:right"><a class="' + (sdh ? 'btn2' : 'btn') + ' btnK" data-wa="' + k + '" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="' + h(linkWA(hp(p), pesanUndanganWA(R, p))) + '">' + (sdh ? '✓ Terkirim' : 'Kirim') + '</a></td></tr>';
+    }).join('') + '</tbody></table></div><div class="aksi"><button class="btn2" onclick="tutupModal()">Selesai</button></div>', function (m) {
+    m.querySelectorAll('[data-wa]').forEach(function (a) { a.addEventListener('click', function () { S.cache.waRapat[a.dataset.wa] = 1; a.className = 'btn2 btnK'; a.textContent = '✓ Terkirim'; }); });
+  });
+}
+function qrPresensi(R) {
+  bukaModal('<h3>QR presensi rapat</h3><p class="ket" style="margin-top:0">Tampilkan di layar atau cetak. Peserta yang punya akun memindai dengan kamera HP, masuk ke aplikasi, lalu menekan <b>Saya hadir</b>. Presensi mandiri hanya berlaku pada hari rapat (' + h(tglHari(R.Tanggal)) + ').</p>' +
+    '<div style="text-align:center"><div style="display:inline-block;width:260px;height:260px">' + window.buatQRSvg(urlHadir(R.ID), 260) + '</div><div style="font-weight:700;margin-top:6px">' + h(R.Judul) + '</div><div class="ket">' + h(urlHadir(R.ID)) + '</div></div>' +
+    '<div class="aksi"><button class="btn2" onclick="tutupModal()">Tutup</button><button class="btn" id="qrCetak">Cetak / layar penuh</button></div>', function () {
+    el('qrCetak').onclick = function () {
+      const w = window.open('', '_blank'); if (!w) return toast('Izinkan pop-up untuk situs ini.', true);
+      w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR presensi</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:30px}svg{width:120mm;height:120mm}h1{font-size:22pt;margin:8px 0}p{font-size:14pt}</style></head><body><h1>Presensi ' + h(R.Judul) + '</h1><p>' + h(tglHari(R.Tanggal)) + (R.Mulai ? ' · ' + h(R.Mulai) + ' WIB' : '') + (R.Tempat ? ' · ' + h(R.Tempat) : '') + '</p>' + window.buatQRSvg(urlHadir(R.ID), 400) + '<p>Pindai dengan kamera HP, masuk ke aplikasi, lalu tekan <b>Saya hadir</b>.</p></body></html>');
+      w.document.close();
+    };
+  });
+}
+
+/** Cetak undangan / daftar hadir / notulen berkop (jendela cetak → Simpan PDF). */
+function cetakDokRapat(jenis, R) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Jendela cetak diblokir. Izinkan pop-up untuk situs ini.', true); return; }
+  w.document.write('<p style="font-family:sans-serif;padding:20px">Menyiapkan dokumen…</p>');
+  api('kopRapat', {}).then(function (D) {
+    if (D.logo) return D;
+    return fetch('/icons/icon-512.png').then(function (r) { return r.blob(); }).then(function (b) { return new Promise(function (ok) { const fr = new FileReader(); fr.onload = function () { D.logo = fr.result; ok(D); }; fr.onerror = function () { ok(D); }; fr.readAsDataURL(b); }); }).catch(function () { return D; });
+  }).then(function (D) {
+    const f4 = D.kertas === 'F4', hari = hariIni();
+    const tanggalSurat = R.UndanganTanggal || hari;
+    const kotaTgl = function (t) { return h(D.kota || 'Gunungkidul') + ', ' + h(hijriah(t, D.hijriOffset)) + ' H<br>' + h(tgl(t)) + ' M'; };
+    const blokTtd = function (pakai, judulTtd, nama, t) {
+      return '<div class="ttdK">' + (t ? '<div>' + kotaTgl(t) + '</div>' : '') + '<div class="blok">' + (pakai && D.stempel ? '<img class="st" src="' + h(D.stempel) + '" alt="">' : '') + h(judulTtd) +
+        '<div class="ruang">' + (pakai && D.ttd ? '<img class="tt" src="' + h(D.ttd) + '" alt="">' : '') + '</div><div class="nm">' + h(nama) + '</div></div></div>';
+    };
+    const info = '<table class="inf"><tr><td>Hari, tanggal</td><td>:</td><td>' + h(tglHari(R.Tanggal)) + '</td></tr><tr><td>Waktu</td><td>:</td><td>' + h(R.Mulai || '…') + ' WIB s.d. ' + h(R.Selesai || 'selesai') + '</td></tr><tr><td>Tempat</td><td>:</td><td>' + h(R.Tempat || '…') + '</td></tr>' +
+      (jenis !== 'undangan' ? '<tr><td>Pimpinan rapat</td><td>:</td><td>' + h(R.PimpinanRapat || '…') + '</td></tr><tr><td>Notulis</td><td>:</td><td>' + h(namaStaf(R.NotulisID) || '…') + '</td></tr>' : '') + '</table>';
+    let isi = '', judulDok = '';
+    if (jenis === 'undangan') {
+      judulDok = 'Undangan ' + R.Judul;
+      isi = '<table class="inf no"><tr><td>Nomor</td><td>:</td><td>' + h(R.UndanganNomor || '……') + '</td><td class="kanan" rowspan="3">' + kotaTgl(tanggalSurat) + '</td></tr><tr><td>Lampiran</td><td>:</td><td>' + (R.peserta.length > 6 ? '1 (satu) lembar daftar peserta' : '-') + '</td></tr><tr><td>Hal</td><td>:</td><td><b>Undangan ' + h(R.Judul) + '</b></td></tr></table>' +
+        '<p style="margin-top:6mm">Kepada Yth.<br>' + (R.peserta.length > 6 ? 'Bapak/Ibu peserta rapat (daftar terlampir)' : R.peserta.map(function (p) { return h(p.Nama); }).join('<br>')) + '<br>di Tempat</p>' +
+        '<p><i>Assalamu’alaikum warahmatullahi wabarakatuh</i></p><p class="j">Alhamdulillah, segala puji bagi Allah ﷻ. Shalawat dan salam semoga tercurah kepada Nabi Muhammad ﷺ. Dengan hormat, kami mengundang Bapak/Ibu untuk menghadiri ' + h(R.Jenis.toLowerCase()) + ' yang insyaAllah dilaksanakan pada:</p>' + info +
+        (R.Agenda.length ? '<p style="margin-bottom:1mm">dengan agenda:</p><ol class="ag">' + R.Agenda.map(function (a) { return '<li>' + h(a) + '</li>'; }).join('') + '</ol>' : '') +
+        '<p class="j">Mengingat pentingnya acara tersebut, kami mohon Bapak/Ibu hadir tepat waktu. Atas perhatian dan kehadirannya kami ucapkan <i>jazakumullahu khairan</i>.</p><p><i>Wassalamu’alaikum warahmatullahi wabarakatuh</i></p>' +
+        blokTtd(true, D.jabatan + ',', D.pimpinan, null) +
+        (R.peserta.length > 6 ? '<div class="pisah"></div><p><b>Lampiran undangan nomor ' + h(R.UndanganNomor || '……') + '</b><br>Daftar peserta ' + h(R.Judul) + '</p><table class="g"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th></tr></thead><tbody>' + R.peserta.map(function (p, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(p.Nama) + '</td><td>' + h(p.Jabatan) + '</td></tr>'; }).join('') + '</tbody></table>' : '');
+    } else if (jenis === 'hadir') {
+      judulDok = 'Daftar hadir ' + R.Judul;
+      isi = '<h2 class="jd">DAFTAR HADIR<br>' + h(R.Judul.toUpperCase()) + '</h2>' + info +
+        '<table class="g dh"><thead><tr><th style="width:9mm">No</th><th>Nama</th><th>Jabatan</th><th style="width:22mm">Kehadiran</th><th style="width:38mm">Tanda tangan</th></tr></thead><tbody>' +
+        R.peserta.map(function (p, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(p.Nama) + '</td><td>' + h(p.Jabatan) + '</td><td class="c">' + h(p.Hadir || '') + '</td><td class="' + (i % 2 ? 'ttdKanan' : 'ttdKiri') + '">' + (i + 1) + '.</td></tr>'; }).join('') +
+        Array.apply(null, Array(3)).map(function (_, k) { const i = R.peserta.length + k; return '<tr><td class="c">' + (i + 1) + '</td><td></td><td></td><td></td><td class="' + (i % 2 ? 'ttdKanan' : 'ttdKiri') + '">' + (i + 1) + '.</td></tr>'; }).join('') +
+        '</tbody></table>' + blokTtd(false, 'Notulis,', namaStaf(R.NotulisID) || '……………………', R.Tanggal);
+    } else {
+      judulDok = 'Notulen ' + R.Judul;
+      const hit = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 }; R.peserta.forEach(function (p) { if (hit[p.Hadir] !== undefined) hit[p.Hadir]++; });
+      const bahas = R.Agenda.map(function (a) { const x = R.Pembahasan.find(function (b) { return b.agenda === a; }); return { agenda: a, isi: x ? x.isi : '' }; });
+      R.Pembahasan.forEach(function (b) { if (R.Agenda.indexOf(b.agenda) < 0) bahas.push(b); });
+      const sah = R.Status === 'Disahkan';
+      isi = (sah ? '' : '<div class="draf">DRAF · belum disahkan</div>') + '<h2 class="jd">NOTULEN<br>' + h(R.Judul.toUpperCase()) + '</h2>' + info +
+        '<table class="inf"><tr><td>Peserta</td><td>:</td><td>' + R.peserta.length + ' orang · hadir ' + hit.Hadir + ', izin ' + hit.Izin + ', sakit ' + hit.Sakit + ', alpa ' + hit.Alpa + ' (daftar hadir terlampir)</td></tr></table>' +
+        '<h3>A. Agenda dan pembahasan</h3>' + (bahas.length ? bahas.map(function (b, i) { return '<div class="pb"><b>' + (i + 1) + '. ' + h(b.agenda) + '</b><div class="pre">' + (h(b.isi) || '-') + '</div></div>'; }).join('') : '<p>-</p>') +
+        '<h3>B. Keputusan / kesimpulan</h3><div class="pre">' + (h(R.Keputusan) || '-') + '</div>' +
+        '<h3>C. Tindak lanjut</h3>' + (R.tindakLanjut.length ? '<table class="g"><thead><tr><th style="width:9mm">No</th><th>Tugas</th><th>Penanggung jawab</th><th>Tenggat</th><th>Status</th></tr></thead><tbody>' + R.tindakLanjut.map(function (t, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(t.Tugas) + '</td><td>' + h(t.PJNama) + '</td><td>' + h(t.Tenggat ? tgl(t.Tenggat) : '-') + '</td><td>' + h(t.Status) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>-</p>') +
+        '<div class="duaTtd"><div class="ttdK"><div>&nbsp;<br>&nbsp;</div><div class="blok">Notulis,<div class="ruang"></div><div class="nm">' + h(namaStaf(R.NotulisID) || '……………………') + '</div></div></div>' +
+        (function () {
+          // Scan tanda tangan hanya dipakai bila yang mengesahkan adalah pimpinan pemilik tanda tangan itu
+          const pengesah = sah ? R.DisahkanOleh : D.pimpinan, n = function (x) { return String(x || '').toLowerCase().replace(/^(ust|ustadz|ustadzah|kh|drs?)\.?\s+/, '').trim(); };
+          const cocok = sah && (n(pengesah).indexOf(n(D.pimpinan)) >= 0 || n(D.pimpinan).indexOf(n(pengesah)) >= 0);
+          return blokTtd(cocok, 'Mengesahkan,\n' + D.jabatan, pengesah, sah ? R.DisahkanPada.slice(0, 10) : R.Tanggal);
+        })() + '</div>' +
+        '<div class="pisah"></div><h3 class="c">Lampiran: daftar hadir</h3><table class="g"><thead><tr><th style="width:9mm">No</th><th>Nama</th><th>Jabatan</th><th>Kehadiran</th></tr></thead><tbody>' + R.peserta.map(function (p, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(p.Nama) + '</td><td>' + h(p.Jabatan) + '</td><td>' + h(p.Hadir || '-') + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+    const css = '@page{size:' + (f4 ? '215mm 330mm' : 'A4') + ';margin:12mm 15mm 14mm 17mm}*{box-sizing:border-box}body{margin:0;background:#e9efeb;font-family:"Bookman Old Style","Book Antiqua",Georgia,serif;color:#000;font-size:11pt;line-height:1.4}' +
+      '.alat{position:sticky;top:0;background:#0c3b2a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;font-family:system-ui,sans-serif;font-size:14px;z-index:5}.alat button{margin-left:auto;background:#fff;color:#0c3b2a;border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer}' +
+      '.hal{background:#fff;width:' + (f4 ? '215mm' : '210mm') + ';min-height:' + (f4 ? '330mm' : '297mm') + ';margin:14px auto;padding:10mm 15mm 14mm 17mm;box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative}' +
+      '.kop{display:flex;align-items:center;gap:5mm}.kopKiri{flex:1;text-align:center;font-family:Arial,sans-serif;font-weight:700;line-height:1.15}.k1{font-size:12pt;letter-spacing:.06em}.k2{font-size:18pt;letter-spacing:.04em}.k3{font-size:10pt}' +
+      '.kopLogo{width:26mm;height:22mm;object-fit:contain}.kopKanan{flex:1;text-align:center;font-family:"Traditional Arabic","Amiri","Scheherazade New",serif;line-height:1.25}.a1{font-size:15pt;font-weight:700;white-space:nowrap}.a2{font-size:11pt}' +
+      '.kopKecil{font-family:Arial,sans-serif;font-size:7.5pt;font-weight:700;text-align:center;border-bottom:2px solid #000;padding:2mm 0 1.5mm;margin-bottom:5mm}.pita{display:none}' +
+      'table.inf{border-collapse:collapse;margin:2mm 0 3mm}table.inf td{padding:.5mm 2mm .5mm 0;vertical-align:top}table.inf td:first-child{white-space:nowrap;width:32mm}table.inf.no{width:100%}table.inf.no td.kanan{text-align:right;width:62mm;line-height:1.3}' +
+      'p{margin:2mm 0}.j{text-align:justify}ol.ag{margin:0 0 2mm 12mm;padding-left:5mm}.jd{text-align:center;font-size:12.5pt;margin:0 0 4mm;line-height:1.35}h3{font-size:11pt;margin:5mm 0 1.5mm}.c{text-align:center}.pre{white-space:pre-wrap;text-align:justify}.pb{margin:0 0 2.5mm}' +
+      'table.g{border-collapse:collapse;width:100%;font-size:10pt}table.g th,table.g td{border:1px solid #000;padding:1.2mm 1.6mm;vertical-align:top}table.g th{background:#eef3ef}table.dh td{height:10mm;vertical-align:middle}td.ttdKanan{padding-left:18mm!important}td.ttdKiri{padding-left:1.6mm}' +
+      '.ttdK{width:80mm;margin:6mm 0 0 auto;text-align:center;line-height:1.35;white-space:pre-line}.blok{position:relative}.ruang{height:22mm;position:relative}.nm{font-weight:700;text-decoration:underline}' +
+      '.ttdK img.tt{position:absolute;left:50%;bottom:-8mm;transform:translateX(-50%);height:calc(100% + 9mm);max-width:72mm;object-fit:contain;z-index:2}.ttdK img.st{position:absolute;left:calc(50% - 37mm);top:3mm;width:31mm;height:31mm;object-fit:contain;opacity:.95;mix-blend-mode:multiply;z-index:3}' +
+      '.duaTtd{display:flex;justify-content:space-between;gap:8mm;break-inside:avoid}.duaTtd .ttdK{margin:6mm 0 0}.pisah{break-before:page;page-break-before:always;height:0}' +
+      '.draf{position:absolute;top:60mm;left:0;right:0;text-align:center;font:700 34pt Arial,sans-serif;color:rgba(200,40,40,.12);transform:rotate(-24deg);pointer-events:none}.ttdK,.duaTtd,tr{break-inside:avoid}' +
+      '@media print{body{background:#fff}.alat{display:none}.hal{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}}';
+    w.document.open();
+    w.document.write('<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>' + h(judulDok) + '</title><style>' + css + '</style></head><body>' +
+      '<div class="alat"><b>' + h(judulDok) + '</b><span style="opacity:.8">Kertas ' + (f4 ? 'F4' : 'A4') + '</span><button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
+      '<div class="hal">' + htmlKop(D) + isi + '</div></body></html>');
+    w.document.close();
+  }).catch(function (e) { w.close(); toast(e.message, true); });
+}
+
 /* ---------- Kartu login (PDF lewat jendela cetak) ---------- */
 function pilihKartuLogin(wadah, kelas, tampil) {
   const ids = Array.prototype.filter.call(el(wadah).querySelectorAll(kelas), function (c) { return c.checked; }).map(function (c) { return c.value; });
@@ -2305,7 +2616,7 @@ const ATUR = {
   },
   pilihan: function () {
     const c = S.st.config;
-    const daftar = [['kampus', 'Kampus'], ['jenjang', 'Jenjang'], ['kelas', 'Kelas'], ['berkasWajib', 'Berkas pendukung pengajuan'], ['aspekWawancara', 'Aspek penilaian wawancara'], ['instruksiDisposisi', 'Instruksi disposisi'], ['kategoriSurat', 'Kategori surat masuk']];
+    const daftar = [['kampus', 'Kampus'], ['jenjang', 'Jenjang'], ['kelas', 'Kelas'], ['berkasWajib', 'Berkas pendukung pengajuan'], ['aspekWawancara', 'Aspek penilaian wawancara'], ['instruksiDisposisi', 'Instruksi disposisi'], ['kategoriSurat', 'Kategori surat masuk'], ['jenisRapat', 'Jenis rapat']];
     el('isiAtur').innerHTML = '<section class="kartu"><h2>Daftar pilihan</h2><p class="ket" style="margin-top:0">Satu pilihan per baris.</p><div class="grid">' + daftar.map(function (d) { return '<div class="medan"><label for="pl_' + d[0] + '">' + d[1] + '</label><textarea id="pl_' + d[0] + '" rows="6">' + h((c[d[0]] || []).join('\n')) + '</textarea></div>'; }).join('') +
       '</div><div class="baris" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="plS">Simpan</button></div></section>';
     el('plS').onclick = function () { const o = {}; daftar.forEach(function (d) { o[d[0]] = el('pl_' + d[0]).value.split('\n').map(function (x) { return x.trim(); }).filter(String); }); simpanCfg(o); };
