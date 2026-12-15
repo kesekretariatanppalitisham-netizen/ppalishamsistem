@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.5';
+const VERSI = 'PPAI-1.6';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -67,7 +67,7 @@ const SK_DEFAULT = {
     'Jika terdapat kekeliruan dalam surat keputusan ini, akan diperbaiki sebagaimana mestinya'],
   kota: 'Gunungkidul',
   jabatan: 'Pimpinan Pondok Pesantren',
-  pimpinan: 'Said Syamsul Huda',
+  pimpinan: 'Musthofa Jaryono',
   kertas: 'F4'
 };
 
@@ -378,6 +378,7 @@ function siapkan_() {
   });
   tulisBanyak_('Config', [], tambahCfg);
   rapikanGanda_();
+  pindahPenandatangan_();
 
   if (!baca_('Users').length) {
     const salt = uid_();
@@ -418,6 +419,15 @@ function siapkan_() {
   cache.put('siap_' + VERSI, '1', LAMA_SESI);
 }
 
+/** Sekali saja: penanda tangan SK mengikuti Pimpinan Pesantren (sama dengan e-rapor). Pilihan Admin sesudahnya tidak diubah lagi. */
+function pindahPenandatangan_() {
+  const r = baca_('Config').filter(function (x) { return x.Kunci === 'sk'; })[0];
+  if (!r) return;
+  const sk = jsonAman_(r.Nilai, null);
+  if (!sk || typeof sk !== 'object' || sk._v >= 2) return;
+  if (!sk.pimpinan || sk.pimpinan === 'Said Syamsul Huda') sk.pimpinan = 'Musthofa Jaryono';
+  sk._v = 2; r.Nilai = JSON.stringify(sk); ubah_('Config', r);
+}
 function rapikanGanda_() {
   const lihat = {};
   hapusBanyak_('Config', baca_('Config').filter(function (r) { if (lihat[r.Kunci]) return true; lihat[r.Kunci] = 1; return false; }));
