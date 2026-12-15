@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.6';
+const VERSI = 'PPAI-1.7';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -167,7 +167,7 @@ function daftarWali(d) {
       const salt = uid_();
       const u = tambah_('Users', { ID: uid_(), Username: hp, Nama: nama.slice(0, 100), NoHP: hp, Peran: 'Wali', BidangID: '', Jabatan: '',
         PasswordHash: hash_(pw, salt), Salt: salt, Aktif: 'Menunggu', Klaim: JSON.stringify(klaim), Dibuat: sekarang_(), WajibGanti: 'Tidak' });
-      notifPeran_(['Admin'], 'Pendaftaran wali baru: ' + nama + ' (' + hp + ')', 'pengguna');
+      notifPeran_(['Admin', 'Petugas Beasiswa'], 'Pendaftaran wali baru: ' + nama + ' (' + hp + ')', 'wali');
       catat_({ ID: u.ID, Nama: nama }, 'Daftar wali', 'Users', hp);
       return { ok: true };
     });
@@ -202,10 +202,11 @@ const AKSI = {
   simpanJenisBantuan:{ peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: simpanJenisBantuan_ },
   simpanPeriode:     { peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: simpanPeriode_ },
   simpanUser:        { peran: ['Admin'], tulis: true, f: simpanUser_ },
-  resetPassword:     { peran: ['Admin'], tulis: true, f: resetPassword_ },
-  setujuiWali:       { peran: ['Admin'], tulis: true, f: setujuiWali_ },
-  hubungkanSantri:   { peran: ['Admin'], tulis: true, f: hubungkanSantri_ },
-  dataAdmin:         { peran: ['Admin'], f: dataAdmin_ },
+  resetPassword:     { peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: resetPassword_ },
+  setujuiWali:       { peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: setujuiWali_ },
+  statusWali:        { peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: statusWali_ },
+  hubungkanSantri:   { peran: ['Admin', 'Petugas Beasiswa'], tulis: true, f: hubungkanSantri_ },
+  dataAdmin:         { peran: ['Admin', 'Petugas Beasiswa'], f: dataAdmin_ },
   lihatLog:          { peran: ['Admin', 'Pimpinan'], f: lihatLog_ },
   imporLama:         { peran: ['Admin'], tulis: true, f: imporLama_ },
   riwayatImpor:      { peran: ['Admin'], f: riwayatImpor_ },
@@ -537,7 +538,7 @@ function ringkasan_(u, pAktif) {
   const prog = baca_('Program').filter(function (p) { return p.Tahun === c.tahunAktif; });
   r.program = { total: prog.length, menunggu: prog.filter(function (p) { return p.Status === 'Diajukan'; }).length,
     capaian: capaianProgram_(prog, baca_('Monitoring')) };
-  if (punya_(u, 'Admin')) r.waliMenunggu = baca_('Users').filter(function (x) { return x.Aktif === 'Menunggu'; }).length;
+  if (punya_(u, 'Admin') || punya_(u, 'Petugas Beasiswa')) r.waliMenunggu = baca_('Users').filter(function (x) { return x.Aktif === 'Menunggu'; }).length;
   return r;
 }
 
@@ -1256,8 +1257,9 @@ function dataAdmin_(d, u) {
   const ws = baca_('WaliSantri');
   const santri = {};
   baca_('Santri').forEach(function (s) { santri[s.ID] = s; });
+  const admin = punya_(u, 'Admin');
   return {
-    users: users.map(function (x) {
+    users: users.filter(function (x) { return admin || x.Peran.split(',').indexOf('Wali') >= 0; }).map(function (x) {
       const o = pilih_(x, ['ID', 'Username', 'Nama', 'NoHP', 'Peran', 'BidangID', 'Jabatan', 'Aktif', 'Dibuat']);
       o.Klaim = jsonAman_(x.Klaim, []);
       o.santri = ws.filter(function (w) { return w.WaliID === x.ID; }).map(function (w) { const s = santri[w.SantriID] || {}; return { ID: w.SantriID, Nama: s.Nama || '', NIS: s.NIS || '', Hubungan: w.Hubungan }; });
@@ -1344,6 +1346,7 @@ function imporUser_(d, u) {
 
 function resetPassword_(d, u) {
   const r = cari_('Users', d.ID);
+  if (!punya_(u, 'Admin') && !punya_(r, 'Wali')) throw galat_('Petugas hanya dapat mereset password akun wali.');
   r.Salt = uid_(); r.PasswordHash = hash_(PASSWORD_AWAL, r.Salt); r.WajibGanti = 'Ya';
   ubah_('Users', r);
   catat_(u, 'Reset password', 'Users', r.Nama);
@@ -1381,6 +1384,7 @@ function setujuiWali_(d, u) {
 
 function hubungkanSantri_(d, u) {
   const r = cari_('Users', d.WaliID);
+  if (!punya_(r, 'Wali')) throw galat_('Akun ini bukan akun wali.');
   if (d.lepas) {
     hapusBanyak_('WaliSantri', baca_('WaliSantri').filter(function (w) { return w.WaliID === r.ID && w.SantriID === d.SantriID; }));
   } else {
@@ -1388,6 +1392,16 @@ function hubungkanSantri_(d, u) {
     hubungkan_(r.ID, [d.SantriID], teks_(d.Hubungan));
   }
   catat_(u, d.lepas ? 'Lepas santri dari wali' : 'Hubungkan santri', 'WaliSantri', r.Nama);
+  return dataAdmin_({}, u);
+}
+
+/** Nonaktifkan / aktifkan kembali akun wali. Wali yang pernah ditolak dikembalikan ke daftar pendaftar baru untuk diperiksa ulang. */
+function statusWali_(d, u) {
+  const r = cari_('Users', d.ID);
+  if (!punya_(r, 'Wali')) throw galat_('Akun ini bukan akun wali.');
+  const ke = d.Aktif === 'Tidak' ? 'Tidak' : (r.Aktif === 'Ditolak' ? 'Menunggu' : 'Ya');
+  r.Aktif = ke; ubah_('Users', r);
+  catat_(u, ke === 'Tidak' ? 'Nonaktifkan wali' : (ke === 'Menunggu' ? 'Periksa ulang pendaftaran wali' : 'Aktifkan wali'), 'Users', r.Nama);
   return dataAdmin_({}, u);
 }
 

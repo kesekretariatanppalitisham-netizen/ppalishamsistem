@@ -523,7 +523,8 @@ function daftarMenu() {
     add('Program Kerja', 'laporan', 'Laporan', 'lap');
   }
   if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'santri', 'Data Santri', 'orang');
-  if (punya('Admin')) add('Data', 'pengguna', 'Pengguna & Wali', 'kunci', r.waliMenunggu);
+  if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'wali', 'Wali Santri', 'anak', r.waliMenunggu);
+  if (punya('Admin')) add('Data', 'pengguna', 'Pengguna', 'kunci');
   if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'pengaturan', 'Pengaturan', 'atur');
   if (punya('Admin') || punya('Pimpinan')) add('Data', 'log', 'Log Aktivitas', 'log');
   add('Akun', 'akun', 'Akun Saya', 'anak');
@@ -572,7 +573,7 @@ el('btnNotif').onclick = function () {
     d.onclick = function () {
       p.classList.add('sembunyi');
       api('bacaNotif', { ID: d.dataset.id }).then(terapkan).catch(function () {});
-      const t = d.dataset.t || ''; const tujuan = { 'pengajuan': staf() && !punya('Wali') ? 'pengajuan' : 'beranda', 'surat-masuk': 'surat-masuk', 'disposisi': 'surat-masuk', 'surat-keluar': 'surat-keluar', 'program': 'program', 'pengguna': 'pengguna' };
+      const t = d.dataset.t || ''; const tujuan = { 'pengajuan': staf() && !punya('Wali') ? 'pengajuan' : 'beranda', 'surat-masuk': 'surat-masuk', 'disposisi': 'surat-masuk', 'surat-keluar': 'surat-keluar', 'program': 'program', 'pengguna': 'pengguna', 'wali': 'wali' };
       const bag = t.split('#');
       if (bag[0] === 'pengajuan' && punya('Petugas Beasiswa')) buka('pengajuan/' + (bag[1] || ''));
       else buka((tujuan[bag[0]] || 'beranda') + (bag[1] && bag[0] !== 'pengajuan' ? '/' + bag[1] : ''));
@@ -582,7 +583,7 @@ el('btnNotif').onclick = function () {
 
 const JUDUL = { beranda: 'Beranda', ajukan: 'Pengajuan Subsidi / Beasiswa', anak: 'Data Anak', 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip & Buku Agenda',
   pengajuan: 'Pengajuan Subsidi & Beasiswa', rapat: 'Rapat Penetapan', penerima: 'Penerima & SK', program: 'Program Kerja Bidang', monitoring: 'Monitoring Bulanan',
-  laporan: 'Laporan', santri: 'Data Santri', pengguna: 'Pengguna & Wali Santri', pengaturan: 'Pengaturan', log: 'Log Aktivitas', akun: 'Akun Saya' };
+  laporan: 'Laporan', santri: 'Data Santri', pengguna: 'Pengguna (Pengurus)', wali: 'Wali Santri', pengaturan: 'Pengaturan', log: 'Log Aktivitas', akun: 'Akun Saya' };
 
 function buka(x, dariHash) {
   const bag = String(x || 'beranda').split('/');
@@ -731,7 +732,7 @@ HAL.beranda = function () {
   if ((r.suratKeluar || {}).konsepSaya) tugas.push(['surat-keluar', 'Konsep surat Anda', r.suratKeluar.konsepSaya + ' perlu dilanjutkan', 'c-abu']);
   if (punya('Petugas Beasiswa') && ps['Diajukan']) tugas.push(['pengajuan', 'Pengajuan baru perlu diverifikasi', ps['Diajukan'] + ' pengajuan', 'c-kuning']);
   if (punya('Petugas Beasiswa') && ps['Rapat']) tugas.push(['rapat', 'Siap ditetapkan di rapat', ps['Rapat'] + ' pengajuan', 'c-kuning']);
-  if (punya('Admin') && r.waliMenunggu) tugas.push(['pengguna', 'Pendaftaran wali perlu disetujui', r.waliMenunggu + ' akun', 'c-oranye']);
+  if ((punya('Admin') || punya('Petugas Beasiswa')) && r.waliMenunggu) tugas.push(['wali', 'Pendaftaran wali perlu disetujui', r.waliMenunggu + ' akun', 'c-oranye']);
   html += '<div class="dua"><section class="kartu kiri"><div class="kh"><h2>Menunggu tindakan Anda</h2></div>' +
     (tugas.length ? tugas.map(function (t) { return '<a href="#' + t[0] + '" data-buka="' + t[0] + '" style="display:flex;gap:10px;align-items:center;border:1px solid #edf2ee;border-radius:12px;padding:11px 13px;margin-bottom:8px;text-decoration:none;color:inherit"><span class="chip ' + t[3] + '">' + h(t[2]) + '</span><b style="flex:1;font-size:13.5px">' + h(t[1]) + '</b><span class="ket">Buka ›</span></a>'; }).join('') : '<div class="kosong">Tidak ada yang menunggu. Alhamdulillah.</div>') + '</section>';
   html += '<section class="kartu kanan"><div class="kh"><h2>Wawancara hari ini</h2>' + (punya('Petugas Beasiswa') ? '<a href="#pengajuan" data-buka="pengajuan" class="ket">Semua pengajuan ›</a>' : '') + '</div>' +
@@ -1798,33 +1799,101 @@ function imporUserExcel() {
     };
   });
 }
+const PERAN_STAF = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid'];
+function adalahWali(u) { return u.Peran.split(',').indexOf('Wali') >= 0; }
 HAL.pengguna = function () {
   Promise.all([api('dataAdmin', {}), api('daftarSantri', {})]).then(function (r) {
     S.cache.admin = r[0]; S.cache.santri = r[1];
-    const menunggu = r[0].users.filter(function (u) { return u.Aktif === 'Menunggu'; });
-    el('isi').innerHTML = (menunggu.length ? '<section class="kartu"><h2>Pendaftaran wali menunggu persetujuan (' + menunggu.length + ')</h2>' + menunggu.map(function (u) {
-      return '<div style="border:1px solid #edf2ee;border-radius:12px;padding:12px;margin-bottom:8px"><div class="baris" style="justify-content:space-between"><div><b>' + h(u.Nama) + '</b> · ' + h(u.NoHP) + '<div class="ket">Mendaftar ' + h(tglJam(u.Dibuat)) + ' · santri: ' + u.Klaim.map(function (k) { return h(k.Nama) + (k.NIS ? ' (' + h(k.NIS) + ')' : '') + (k.Hubungan ? ' – ' + h(k.Hubungan) : ''); }).join('; ') + '</div></div>' +
-        '<div class="baris"><a class="btn2 btnK" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', ini Admin TU PP Al I\'tisham terkait pendaftaran akun wali santri.')) + '">WA</a><button class="btnM btnK" data-tolak="' + u.ID + '">Tolak</button><button class="btn btnK" data-setuju="' + u.ID + '">Periksa & setujui</button></div></div></div>';
-    }).join('') + '</section>' : '') +
-      '<section class="kartu"><div class="kh"><h2>Pengguna</h2><div class="baris"><select class="inp" id="filPeran" style="width:auto;min-height:36px"><option value="">Semua peran</option><option>Wali</option><option value="staf">Pengurus (selain wali)</option></select><input class="inp" id="cariU" placeholder="Cari nama / HP" style="width:200px;min-height:36px"><button class="btn2" id="btnUImpor">Impor dari Excel</button><button class="btn" id="btnUBaru">+ Akun pengurus</button></div></div><div id="tblU"></div>' +
-      '<p class="ket">Akun baru dan akun yang direset memakai password awal <b>alitisham123</b> dan wajib diganti saat pertama masuk.</p></section>';
+    el('isi').innerHTML = '<section class="kartu"><div class="kh"><h2>Akun pengurus</h2><div class="baris"><select class="inp" id="filPeran" style="width:auto;min-height:36px"><option value="">Semua peran</option>' + PERAN_STAF.map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select><input class="inp" id="cariU" placeholder="Cari nama / HP / username" style="width:220px;min-height:36px"><button class="btn2" id="btnUImpor">Impor dari Excel</button><button class="btn" id="btnUBaru">+ Akun pengurus</button></div></div><div id="tblU"></div>' +
+      '<p class="ket">Akun wali santri dikelola di menu <a href="#wali" onclick="buka(\'wali\');return false">Wali Santri</a>. Akun baru dan akun yang direset memakai password awal <b>alitisham123</b> dan wajib diganti saat pertama masuk.</p></section>';
     const gambar = function () {
       const q = el('cariU').value.toLowerCase(), f = el('filPeran').value;
-      const x = S.cache.admin.users.filter(function (u) { const pr = u.Peran.split(','); return u.Aktif !== 'Menunggu' && (!q || (u.Nama + ' ' + u.NoHP + ' ' + u.Username).toLowerCase().indexOf(q) >= 0) && (!f || (f === 'staf' ? pr.some(function (p) { return p !== 'Wali'; }) : pr.indexOf(f) >= 0)); });
-      el('tblU').innerHTML = '<div class="gulir"><table class="tabel"><thead><tr><th>Nama</th><th>Masuk dengan</th><th>Peran</th><th>Bidang / santri</th><th>Status</th><th></th></tr></thead><tbody>' + x.map(function (u) {
+      const x = S.cache.admin.users.filter(function (u) { return !adalahWali(u) && (!q || (u.Nama + ' ' + u.NoHP + ' ' + u.Username).toLowerCase().indexOf(q) >= 0) && (!f || u.Peran.split(',').indexOf(f) >= 0); });
+      el('tblU').innerHTML = x.length ? '<div class="ket" style="margin-bottom:6px">' + x.length + ' akun</div><div class="gulir"><table class="tabel"><thead><tr><th>Nama</th><th>Masuk dengan</th><th>Peran</th><th>Bidang</th><th>Status</th><th></th></tr></thead><tbody>' + x.map(function (u) {
         return '<tr><td><b>' + h(u.Nama) + '</b><div class="ket">' + h(u.Jabatan) + '</div></td><td>' + h(u.Username) + (u.NoHP && u.NoHP !== u.Username ? '<div class="ket">' + h(u.NoHP) + '</div>' : '') + '</td><td>' + u.Peran.split(',').map(function (p) { return '<span class="chip c-abu" style="margin:1px">' + h(p) + '</span>'; }).join('') + '</td>' +
-          '<td>' + (u.BidangID ? h(namaBidang(u.BidangID)) : '') + h(u.santri.map(function (s) { return s.Nama; }).join(', ')) + '</td><td>' + chipStatus(u.Aktif === 'Ya' ? 'Aktif' : (u.Aktif === 'Tidak' ? 'Nonaktif' : u.Aktif)) + '</td>' +
+          '<td>' + h(namaBidang(u.BidangID)) + '</td><td>' + chipStatus(u.Aktif === 'Ya' ? 'Aktif' : (u.Aktif === 'Tidak' ? 'Nonaktif' : u.Aktif)) + '</td>' +
           '<td style="white-space:nowrap"><button class="btn2 btnK" data-ubah="' + u.ID + '">Ubah</button> <button class="btn2 btnK" data-reset="' + u.ID + '">Reset</button></td></tr>';
-      }).join('') + '</tbody></table></div>';
+      }).join('') + '</tbody></table></div>' : '<div class="kosong">Tidak ada akun pengurus yang cocok.</div>';
       el('tblU').querySelectorAll('[data-ubah]').forEach(function (b) { b.onclick = function () { formUser(S.cache.admin.users.find(function (u) { return u.ID === b.dataset.ubah; })); }; });
-      el('tblU').querySelectorAll('[data-reset]').forEach(function (b) { b.onclick = function () { const u = S.cache.admin.users.find(function (x) { return x.ID === b.dataset.reset; }); konfirmasi('Reset password <b>' + h(u.Nama) + '</b> menjadi <b>alitisham123</b>?', function () { api('resetPassword', { ID: u.ID }).then(function (d) { S.cache.admin = d; toast('Password direset. Sampaikan ke yang bersangkutan.'); }).catch(function (e) { toast(e.message, true); }); }); }; });
+      el('tblU').querySelectorAll('[data-reset]').forEach(function (b) { b.onclick = function () { resetPw(b.dataset.reset); }; });
     };
     el('cariU').oninput = gambar; el('filPeran').onchange = gambar; el('btnUBaru').onclick = function () { formUser(null); }; el('btnUImpor').onclick = imporUserExcel;
-    el('isi').querySelectorAll('[data-setuju]').forEach(function (b) { b.onclick = function () { formSetujuiWali(S.cache.admin.users.find(function (u) { return u.ID === b.dataset.setuju; })); }; });
-    el('isi').querySelectorAll('[data-tolak]').forEach(function (b) { b.onclick = function () { konfirmasi('Tolak pendaftaran ini?', function () { api('setujuiWali', { ID: b.dataset.tolak, tolak: true }).then(function () { toast('Pendaftaran ditolak.'); muatUlang(); HAL.pengguna(); }).catch(function (e) { toast(e.message, true); }); }, 'Tolak', true); }; });
     gambar();
   }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
 };
+function resetPw(id) {
+  const u = S.cache.admin.users.find(function (x) { return x.ID === id; });
+  konfirmasi('Reset password <b>' + h(u.Nama) + '</b> menjadi <b>alitisham123</b>?', function () {
+    api('resetPassword', { ID: u.ID }).then(function (d) { S.cache.admin = d; toast('Password direset. Sampaikan ke yang bersangkutan.');
+      if (adalahWali(u) && u.NoHP) bukaModal('<h3>Password direset</h3><p>Kabari ' + h(u.Nama) + ' bahwa password sementaranya <b>alitisham123</b> dan wajib diganti saat masuk.</p><div class="aksi"><a class="btn" target="_blank" rel="noopener" style="text-decoration:none" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', password akun wali santri PP Al I\'tisham Anda sudah direset menjadi alitisham123. Silakan masuk di ' + location.origin + ' memakai nomor HP ' + u.NoHP + ' lalu ganti passwordnya.')) + '">Kirim WA</a><button class="btn2" onclick="tutupModal()">Tutup</button></div>');
+    }).catch(function (e) { toast(e.message, true); });
+  });
+}
+
+/* =========================================================
+ *  WALI SANTRI: pendaftar baru · terdaftar · ditolak/nonaktif
+ * ========================================================= */
+HAL.wali = function () {
+  Promise.all([api('dataAdmin', {}), api('daftarSantri', {})]).then(function (r) {
+    S.cache.admin = r[0]; S.cache.santri = r[1];
+    const wali = r[0].users.filter(adalahWali);
+    const grup = { baru: wali.filter(function (u) { return u.Aktif === 'Menunggu'; }), aktif: wali.filter(function (u) { return u.Aktif === 'Ya'; }), nonaktif: wali.filter(function (u) { return u.Aktif === 'Tidak' || u.Aktif === 'Ditolak'; }) };
+    if (!S.cache.tabWali) S.cache.tabWali = grup.baru.length ? 'baru' : 'aktif';
+    const tab = S.cache.tabWali, admin = punya('Admin');
+    const santriById = {}; S.cache.santri.forEach(function (x) { santriById[x.ID] = x; });
+    const label = { baru: 'Pendaftar baru', aktif: 'Terdaftar', nonaktif: 'Ditolak / nonaktif' };
+    el('isi').innerHTML = '<div class="filter" id="tabWali" style="margin-bottom:12px">' + Object.keys(label).map(function (k) { return '<button data-t="' + k + '" class="' + (k === tab ? 'aktif' : '') + '">' + label[k] + ' (' + grup[k].length + ')</button>'; }).join('') + '</div><div id="isiWali"></div>';
+    el('tabWali').querySelectorAll('button').forEach(function (b) { b.onclick = function () { S.cache.tabWali = b.dataset.t; HAL.wali(); }; });
+    const w = el('isiWali');
+    if (tab === 'baru') {
+      w.innerHTML = '<section class="kartu"><h2>Pendaftar baru menunggu persetujuan</h2>' + (grup.baru.length ? grup.baru.map(function (u) {
+        return '<div style="border:1px solid #edf2ee;border-radius:12px;padding:12px;margin-bottom:8px"><div class="baris" style="justify-content:space-between"><div><b>' + h(u.Nama) + '</b> · ' + h(u.NoHP) + '<div class="ket">Mendaftar ' + h(tglJam(u.Dibuat)) + ' · santri: ' + u.Klaim.map(function (k) { return h(k.Nama) + (k.NIS ? ' (' + h(k.NIS) + ')' : '') + (k.Hubungan ? ' – ' + h(k.Hubungan) : ''); }).join('; ') + '</div></div>' +
+          '<div class="baris"><a class="btn2 btnK" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', kami dari Sekretariat PP Al I\'tisham terkait pendaftaran akun wali santri.')) + '">WA</a><button class="btnM btnK" data-tolak="' + u.ID + '">Tolak</button><button class="btn btnK" data-setuju="' + u.ID + '">Periksa & setujui</button></div></div></div>';
+      }).join('') : '<div class="kosong">Tidak ada pendaftar baru.</div>') + '</section>';
+      w.querySelectorAll('[data-setuju]').forEach(function (b) { b.onclick = function () { formSetujuiWali(S.cache.admin.users.find(function (u) { return u.ID === b.dataset.setuju; })); }; });
+      w.querySelectorAll('[data-tolak]').forEach(function (b) { b.onclick = function () { konfirmasi('Tolak pendaftaran ini? Akun dipindah ke tab Ditolak / nonaktif dan masih bisa diperiksa ulang.', function () { api('setujuiWali', { ID: b.dataset.tolak, tolak: true }).then(function () { toast('Pendaftaran ditolak.'); muatUlang(); HAL.wali(); }).catch(function (e) { toast(e.message, true); }); }, 'Tolak', true); }; });
+      return;
+    }
+    const kampus = (S.st.config.kampus || []), jenjang = (S.st.config.jenjang || []);
+    w.innerHTML = '<section class="kartu"><div class="kh"><h2>' + label[tab] + '</h2><div class="baris"><input class="inp" id="cariWl" placeholder="Cari wali / santri / HP" style="width:220px;min-height:36px">' +
+      (kampus.length ? '<select class="inp" id="filKp" style="width:auto;min-height:36px"><option value="">Semua kampus</option>' + kampus.map(function (k) { return '<option>' + h(k) + '</option>'; }).join('') + '</select>' : '') +
+      '<select class="inp" id="filJg" style="width:auto;min-height:36px"><option value="">Semua jenjang</option>' + jenjang.map(function (k) { return '<option>' + h(k) + '</option>'; }).join('') + '</select></div></div><div id="tblWl"></div></section>';
+    const gambar = function () {
+      const q = el('cariWl').value.toLowerCase(), kp = el('filKp') ? el('filKp').value : '', jg = el('filJg').value;
+      const x = grup[tab].filter(function (u) {
+        const anak = u.santri.map(function (a) { return santriById[a.ID] || {}; });
+        return (!q || (u.Nama + ' ' + u.NoHP + ' ' + u.santri.map(function (a) { return a.Nama + ' ' + a.NIS; }).join(' ')).toLowerCase().indexOf(q) >= 0) &&
+          (!kp || anak.some(function (a) { return a.Kampus === kp; })) && (!jg || anak.some(function (a) { return a.Jenjang === jg; }));
+      });
+      el('tblWl').innerHTML = x.length ? '<div class="ket" style="margin-bottom:6px">' + x.length + ' wali</div><div class="gulir"><table class="tabel"><thead><tr><th>Wali</th><th>Santri</th><th>Terdaftar</th><th>Status</th><th></th></tr></thead><tbody>' + x.map(function (u) {
+        return '<tr><td><b>' + h(u.Nama) + '</b><div class="ket">' + h(u.NoHP) + '</div></td><td>' + (u.santri.length ? u.santri.map(function (a) { const sx = santriById[a.ID] || {}; return h(a.Nama) + ' <span class="ket">' + h([a.Hubungan, sx.Jenjang, sx.Kelas ? 'Kls ' + sx.Kelas : '', sx.Kampus].filter(String).join(' · ')) + '</span>'; }).join('<br>') : '<span class="ket">Belum terhubung</span>') + '</td>' +
+          '<td class="ket" style="white-space:nowrap">' + h(tglJam(u.Dibuat)) + '</td><td>' + chipStatus(u.Aktif === 'Ya' ? 'Aktif' : (u.Aktif === 'Tidak' ? 'Nonaktif' : u.Aktif)) + '</td><td style="white-space:nowrap">' +
+          (tab === 'aktif' ? '<a class="btn2 btnK" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', kami dari Sekretariat PP Al I\'tisham.')) + '">WA</a> <button class="btn2 btnK" data-ubah="' + u.ID + '">Ubah</button> <button class="btn2 btnK" data-reset="' + u.ID + '">Reset</button> <button class="btnM btnK" data-status="' + u.ID + '" data-ke="Tidak">Nonaktifkan</button>'
+            : '<button class="btn2 btnK" data-status="' + u.ID + '" data-ke="Ya">' + (u.Aktif === 'Ditolak' ? 'Periksa ulang' : 'Aktifkan kembali') + '</button>' + (admin ? ' <button class="btnM btnK" data-ubah="' + u.ID + '">Ubah / hapus</button>' : '')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="kosong">' + (grup[tab].length ? 'Tidak ada wali yang cocok dengan pencarian.' : 'Belum ada data.') + '</div>';
+      el('tblWl').querySelectorAll('[data-ubah]').forEach(function (b) { b.onclick = function () { const u = S.cache.admin.users.find(function (z) { return z.ID === b.dataset.ubah; }); if (admin) formUser(u); else formWaliSantri(u); }; });
+      el('tblWl').querySelectorAll('[data-reset]').forEach(function (b) { b.onclick = function () { resetPw(b.dataset.reset); }; });
+      el('tblWl').querySelectorAll('[data-status]').forEach(function (b) { b.onclick = function () {
+        const u = S.cache.admin.users.find(function (z) { return z.ID === b.dataset.status; }), ke = b.dataset.ke;
+        const teks = ke === 'Tidak' ? 'Nonaktifkan akun <b>' + h(u.Nama) + '</b>? Wali tidak bisa masuk sampai diaktifkan kembali.' : (u.Aktif === 'Ditolak' ? 'Kembalikan <b>' + h(u.Nama) + '</b> ke daftar pendaftar baru untuk diperiksa ulang?' : 'Aktifkan kembali akun <b>' + h(u.Nama) + '</b>?');
+        konfirmasi(teks, function () { api('statusWali', { ID: u.ID, Aktif: ke }).then(function () { toast('Status akun diperbarui.'); muatUlang(); HAL.wali(); }).catch(function (e) { toast(e.message, true); }); }, ke === 'Tidak' ? 'Nonaktifkan' : 'Ya', ke === 'Tidak');
+      }; });
+    };
+    el('cariWl').oninput = gambar; el('filJg').onchange = gambar; if (el('filKp')) el('filKp').onchange = gambar;
+    gambar();
+  }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
+};
+/** Kelola santri yang terhubung dengan wali (dipakai Petugas Beasiswa). */
+function formWaliSantri(u) {
+  bukaModal('<h3>Santri dari ' + h(u.Nama) + '</h3><div class="ket" style="margin-top:0">' + h(u.NoHP) + '</div><div style="margin-top:10px">' +
+    (u.santri.length ? u.santri.map(function (a) { return '<div class="baris" style="margin:3px 0;justify-content:space-between"><span>' + h(a.Nama) + ' <span class="ket">' + h(a.Hubungan) + '</span></span><button class="btnM btnK" data-lepas="' + a.ID + '">Lepas</button></div>'; }).join('') : '<div class="ket">Belum ada santri terhubung.</div>') +
+    '<div class="baris" style="margin-top:8px"><select class="inp" id="wsT" style="flex:1"><option value="">+ Hubungkan santri…</option>' + S.cache.santri.map(function (x) { return '<option value="' + x.ID + '">' + h(x.Nama) + ' (' + h(x.NIS || '-') + ')</option>'; }).join('') + '</select></div></div>' +
+    '<div class="aksi"><button class="btn2" onclick="tutupModal();HAL.wali()">Selesai</button></div>', function (m) {
+    const segar = function (d) { S.cache.admin = d; formWaliSantri(d.users.find(function (x) { return x.ID === u.ID; })); };
+    m.querySelectorAll('[data-lepas]').forEach(function (b) { b.onclick = function () { api('hubungkanSantri', { WaliID: u.ID, SantriID: b.dataset.lepas, lepas: true }).then(segar).catch(function (e) { toast(e.message, true); }); }; });
+    el('wsT').onchange = function () { if (!this.value) return; api('hubungkanSantri', { WaliID: u.ID, SantriID: this.value }).then(segar).catch(function (e) { toast(e.message, true); }); };
+  });
+}
 function cocokSantri(k) {
   const n = String(k.Nama || '').toLowerCase().trim();
   return S.cache.santri.filter(function (s) { return (k.NIS && s.NIS === k.NIS) || (n && s.Nama.toLowerCase().indexOf(n) >= 0) || (n && n.indexOf(s.Nama.toLowerCase()) >= 0); });
@@ -1846,7 +1915,7 @@ function formSetujuiWali(u) {
     const k0 = u.Klaim[0] || {}; if (k0.Hubungan) el('hubW').value = k0.Hubungan;
     el('okW').onclick = function () {
       api('setujuiWali', { ID: u.ID, SantriIDs: dipilih, Hubungan: el('hubW').value }).then(function () {
-        tutupModal(); muatUlang(); HAL.pengguna();
+        tutupModal(); muatUlang(); S.cache.tabWali = 'aktif'; HAL.wali();
         bukaModal('<h3>Wali disetujui</h3><p>Kabari ' + h(u.Nama) + ' bahwa akunnya sudah aktif.</p><div class="aksi"><a class="btn" target="_blank" rel="noopener" style="text-decoration:none" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', akun wali santri PP Al I\'tisham Anda sudah aktif. Silakan masuk di ' + location.origin + ' memakai nomor HP ' + u.NoHP + ' dan password yang Anda buat.')) + '">Kirim WA</a><button class="btn2" onclick="tutupModal()">Tutup</button></div>');
       }).catch(function (e) { toast(e.message, true); });
     };
@@ -1868,13 +1937,13 @@ function formUser(u) {
     '</div>' + (u.ID && pr.indexOf('Wali') >= 0 ? '<div style="margin-top:10px"><div class="lb">Santri terhubung</div>' + (u.santri.length ? u.santri.map(function (s) { return '<div class="baris" style="margin:3px 0">' + h(s.Nama) + ' <span class="ket">' + h(s.Hubungan) + '</span><button class="btnM btnK" data-lepas="' + s.ID + '">Lepas</button></div>'; }).join('') : '<div class="ket">Belum ada.</div>') +
       '<div class="baris" style="margin-top:6px"><select class="inp" id="uTs" style="flex:1"><option value="">+ Hubungkan santri…</option>' + S.cache.santri.map(function (s) { return '<option value="' + s.ID + '">' + h(s.Nama) + ' (' + h(s.NIS || '-') + ')</option>'; }).join('') + '</select></div></div>' : '') +
     '<div class="aksi">' + tombolHapus(u) + '<button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="uS">Simpan</button></div>', function (m) {
-    pasangHapus('user', u, 'akun ' + u.Nama, function () { muatUlang(); HAL.pengguna(); });
+    pasangHapus('user', u, 'akun ' + u.Nama, function () { muatUlang(); (location.hash === '#wali' ? HAL.wali : HAL.pengguna)(); });
     m.querySelectorAll('[data-lepas]').forEach(function (b) { b.onclick = function () { api('hubungkanSantri', { WaliID: u.ID, SantriID: b.dataset.lepas, lepas: true }).then(function (d) { S.cache.admin = d; formUser(d.users.find(function (x) { return x.ID === u.ID; })); }).catch(function (e) { toast(e.message, true); }); }; });
     if (el('uTs')) el('uTs').onchange = function () { if (!this.value) return; api('hubungkanSantri', { WaliID: u.ID, SantriID: this.value }).then(function (d) { S.cache.admin = d; formUser(d.users.find(function (x) { return x.ID === u.ID; })); }).catch(function (e) { toast(e.message, true); }); };
     el('uS').onclick = function () {
       const peran = Array.prototype.filter.call(el('uP').querySelectorAll('input'), function (c) { return c.checked; }).map(function (c) { return c.value; });
       api('simpanUser', { ID: u.ID, Nama: el('uN').value, Username: el('uU').value, NoHP: el('uH').value, Jabatan: el('uJ').value, BidangID: el('uB').value, Peran: peran, Aktif: el('uA') ? el('uA').value : 'Ya' })
-        .then(function (d) { S.cache.admin = d; tutupModal(); toast('Akun tersimpan.'); muatUlang(); HAL.pengguna(); }).catch(function (e) { toast(e.message, true); });
+        .then(function (d) { S.cache.admin = d; tutupModal(); toast('Akun tersimpan.'); muatUlang(); (location.hash === '#wali' ? HAL.wali : HAL.pengguna)(); }).catch(function (e) { toast(e.message, true); });
     };
   });
 }
