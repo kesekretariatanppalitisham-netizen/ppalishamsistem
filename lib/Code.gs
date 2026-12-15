@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.3';
+const VERSI = 'PPAI-1.4';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -96,6 +96,8 @@ const CONFIG_DEFAULT = {
   hijriOffset: '1',
   pjSubsidi: 'Ust Gunarto',
   hpPjSubsidi: '0813-2850-0612',
+  namaTU: 'Admin TU',
+  hpTU: '',
   sk: JSON.stringify(SK_DEFAULT),
   kop: JSON.stringify(KOP_DEFAULT)
 };
@@ -109,6 +111,7 @@ function infoAwal() {
   const c = configObj_();
   const p = periodeAktif_();
   return { nama: c.namaLembaga, logo: ambilAset_('logo'), versi: VERSI, kampus: c.kampus, jenjang: c.jenjang, kelas: c.kelas,
+    kontak: [{ peran: 'Petugas beasiswa', nama: c.pjSubsidi, hp: c.hpPjSubsidi }, { peran: 'Admin TU', nama: c.namaTU, hp: c.hpTU }].filter(function (k) { return String(k.hp || '').replace(/[^0-9]/g, '').length >= 9; }),
     periode: p ? { TahunPelajaran: p.TahunPelajaran, Buka: p.Buka === 'Ya' } : null };
 }
 

@@ -395,6 +395,18 @@ panggil('infoAwal').then(function (i) {
   el('loginNama').textContent = i.nama;
 }).catch(function () {});
 
+/** Tombol WA ke petugas beasiswa / Admin TU untuk wali yang baru mendaftar (nomor diatur di Pengaturan → Lembaga). */
+function tombolKontakWali(d) {
+  const kontak = (S.info && S.info.kontak) || [];
+  if (!kontak.length) return '';
+  const anak = (d.Santri || []).filter(function (x) { return x.Nama; }).map(function (x) { return x.Nama + (x.NIS ? ' (NIS ' + x.NIS + ')' : ''); }).join(', ');
+  return '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">' + kontak.map(function (k) {
+    const pesan = "Assalamu'alaikum " + (k.nama || k.peran) + ".\nSaya " + (d.Nama || '...') + (d.NoHP ? ' (HP ' + d.NoHP + ')' : '') + (anak ? ', wali dari ' + anak : '') +
+      ", baru saja mendaftar akun wali santri di aplikasi " + ((S.info && S.info.nama) || "PP Al I'tisham") + ".\nMohon dicek dan disetujui. Terima kasih.";
+    return '<a class="btn" style="background:#25d366;justify-content:center;text-decoration:none" target="_blank" rel="noopener" href="' + h(linkWA(k.hp, pesan)) + '">' +
+      'Kirim WA ke ' + h(k.peran) + (k.nama && k.nama !== k.peran ? ' (' + h(k.nama) + ')' : '') + '</a>';
+  }).join('') + '</div>';
+}
 el('tbMasuk').onclick = function () { el('tbMasuk').classList.add('aktif'); el('tbDaftar').classList.remove('aktif'); el('formMasuk').classList.remove('sembunyi'); el('formDaftar').classList.add('sembunyi'); el('loginPesan').textContent = ''; };
 el('tbDaftar').onclick = function () { el('tbDaftar').classList.add('aktif'); el('tbMasuk').classList.remove('aktif'); el('formDaftar').classList.remove('sembunyi'); el('formMasuk').classList.add('sembunyi'); el('loginPesan').textContent = ''; if (!el('dfSantri').children.length) tambahBarisDaftar(); };
 function tambahBarisDaftar() {
@@ -408,18 +420,23 @@ el('dfTambah').onclick = tambahBarisDaftar;
 el('formDaftar').onsubmit = function (e) {
   e.preventDefault();
   const santri = Array.prototype.map.call(el('dfSantri').children, function (d) { const i = d.querySelectorAll('input,select'); return { Nama: i[0].value, NIS: i[1].value, Hubungan: i[2].value }; });
+  const dataDaftar = { Nama: el('dfNama').value.trim(), NoHP: el('dfHP').value.trim(), Santri: santri };
   panggil('daftarWali', [{ Nama: el('dfNama').value, NoHP: el('dfHP').value, Password: el('dfPass').value, Santri: santri }]).then(function (r) {
     if (!r.ok) { el('loginPesan').innerHTML = '<span style="color:#a12a2a">' + h(r.pesan) + '</span>'; return; }
     el('formDaftar').reset(); el('dfSantri').innerHTML = '';
     el('tbMasuk').onclick();
-    el('loginPesan').innerHTML = '<div class="info">Pendaftaran terkirim. Admin TU akan memeriksa data Anda. Setelah disetujui, masuk memakai nomor HP dan password yang Anda buat.</div>';
+    el('loginPesan').innerHTML = '<div class="info"><b>Pendaftaran terkirim dan menunggu verifikasi.</b> Agar segera diperiksa, kirim pesan WhatsApp ke petugas di bawah ini (pesan sudah disiapkan, tinggal tekan kirim di WhatsApp). Setelah disetujui, masuk memakai nomor HP dan password yang Anda buat.' + tombolKontakWali(dataDaftar) + '</div>';
   }).catch(function (x) { el('loginPesan').textContent = x.message; });
 };
 
 el('formMasuk').onsubmit = function (e) {
   e.preventDefault(); el('loginPesan').textContent = '';
   panggil('login', [el('lgUser').value, el('lgPass').value]).then(function (r) {
-    if (!r.ok) { el('loginPesan').innerHTML = '<span style="color:#a12a2a">' + h(r.pesan) + '</span>'; return; }
+    if (!r.ok) {
+      el('loginPesan').innerHTML = '<span style="color:#a12a2a">' + h(r.pesan) + '</span>' +
+        (/sedang diperiksa/.test(r.pesan || '') ? '<div class="info" style="margin-top:8px">Belum disetujui? Ingatkan petugas lewat WhatsApp:' + tombolKontakWali({ NoHP: el('lgUser').value.trim() }) + '</div>' : '');
+      return;
+    }
     S.token = r.data.token;
     try { localStorage.setItem('ppai_tok', S.token); } catch (x) { /* abaikan */ }
     return api('muat').then(function (st) { S.st = st; masuk(); if (r.data.wajibGanti) formPassword(true); });
@@ -1793,12 +1810,14 @@ const ATUR = {
       '<div class="medan"><label for="cT">Tahun pelajaran aktif (program kerja)</label><input id="cT" value="' + h(c.tahunAktif) + '" placeholder="2026/2027"></div>' +
       '<div class="medan"><label for="cH">Koreksi tanggal Hijriah (hari)</label><select id="cH">' + [-2, -1, 0, 1, 2].map(function (n) { return '<option' + (String(n) === String(c.hijriOffset) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select><div class="ket">Hari ini: ' + h(hijriah(hariIni(), c.hijriOffset)) + ' H</div></div>' +
       '<div class="medan"><label for="cPJ">PJ Program Subsidi</label><input id="cPJ" value="' + h(c.pjSubsidi) + '"></div>' +
-      '<div class="medan"><label for="cPH">HP PJ Subsidi</label><input id="cPH" value="' + h(c.hpPjSubsidi) + '"></div></div>' +
+      '<div class="medan"><label for="cPH">HP PJ Subsidi</label><input id="cPH" value="' + h(c.hpPjSubsidi) + '"></div>' +
+      '<div class="medan"><label for="cTN">Nama Admin TU</label><input id="cTN" value="' + h(c.namaTU) + '" placeholder="Admin TU"></div>' +
+      '<div class="medan"><label for="cTH">HP / WA Admin TU</label><input id="cTH" value="' + h(c.hpTU) + '" placeholder="08…"><div class="ket">Nomor PJ Subsidi & Admin TU muncul sebagai tombol WhatsApp bagi wali yang baru mendaftar.</div></div></div>' +
       '<div class="baris" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="cS">Simpan</button></div></section>' +
       '<section class="kartu"><h2>Gambar</h2><div class="grid">' + [['logo', 'Logo pondok (aplikasi, kop SK)'], ['ttd', 'Tanda tangan pimpinan (PNG latar transparan)'], ['stempel', 'Stempel (PNG latar transparan)']].map(function (g) {
         return '<div><div class="lb">' + g[1] + '</div><div style="height:90px;border:1px dashed #cfdcd3;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;background:#fafcfb" id="pv_' + g[0] + '"><span class="ket">memuat…</span></div><input type="file" accept="image/png,image/jpeg" data-aset="' + g[0] + '"></div>';
       }).join('') + '</div><p class="ket">Gambar tanda tangan dan stempel hanya dipakai pada SK subsidi/beasiswa yang dicetak dari aplikasi.</p></section>';
-    el('cS').onclick = function () { simpanCfg({ namaLembaga: el('cN').value, kodeLembaga: el('cK').value, tahunAktif: el('cT').value, hijriOffset: el('cH').value, pjSubsidi: el('cPJ').value, hpPjSubsidi: el('cPH').value }); };
+    el('cS').onclick = function () { simpanCfg({ namaLembaga: el('cN').value, kodeLembaga: el('cK').value, tahunAktif: el('cT').value, hijriOffset: el('cH').value, pjSubsidi: el('cPJ').value, hpPjSubsidi: el('cPH').value, namaTU: el('cTN').value, hpTU: el('cTH').value }); };
     const pv = function (k, d) { el('pv_' + k).innerHTML = d ? '<img src="' + h(d) + '" alt="" style="max-height:80px;max-width:100%">' : '<span class="ket">belum ada</span>'; };
     pv('logo', S.st.logo);
     panggil('api', [S.token, 'dataSK', { IDs: [] }]).then(function (r) { if (r.ok) { pv('ttd', r.data.ttd); pv('stempel', r.data.stempel); } else { pv('ttd', ''); pv('stempel', ''); } });
