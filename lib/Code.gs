@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.9';
+const VERSI = 'PPAI-2.0';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -679,6 +679,7 @@ function daftarPengajuan_(d, u) {
         Jenis: jenis[p.JenisID] || '', Tanggal: p.Tanggal, Status: p.Status, JadwalWawancara: p.JadwalWawancara, CaraWawancara: p.CaraWawancara,
         SyahriyahNormal: p.SyahriyahNormal, Rekomendasi: p.Rekomendasi, Ditetapkan: p.Ditetapkan, SKNomor: p.SKNomor, Skor: jsonAman_(p.Skor, {}),
         Wali: (wali[p.WaliID] || {}).Nama || '', HP: isian.HPKomunikasi || (wali[p.WaliID] || {}).NoHP || '',
+        SKKode: p.Status === 'SK terbit' ? p.SKKode : '', AkunWali: p.WaliID ? 'Ya' : '', NamaOrtu: isian.NamaAyah || isian.NamaIbu || '',
         Penghasilan: isian.Penghasilan || '', Alamat: [isian.Desa, isian.Kecamatan, isian.Kabupaten].filter(String).join(', ') };
     });
 }

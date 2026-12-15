@@ -1073,18 +1073,47 @@ HAL.rapat = function () {
 };
 
 /* ---------- Penerima & SK ---------- */
+/** Pesan WA kabar SK terbit untuk wali (teks saja; PDF diunduh wali dari aplikasi). */
+function pesanWASK(x) {
+  const c = S.st.config, url = location.origin;
+  return "Assalamu'alaikum Bapak/Ibu " + (x.Wali || x.NamaOrtu || 'wali santri') + ".\n\n" +
+    'Alhamdulillah, SK ' + (x.Jenis || 'subsidi/beasiswa') + ' untuk ananda *' + x.Santri + '* telah terbit.\n' +
+    '• Nomor SK: ' + x.SKNomor + '\n' +
+    '• Syahriyah yang dibayarkan: ' + rp(x.Ditetapkan) + ' per bulan\n\n' +
+    'Cara mengunduh SK (PDF):\n' +
+    (x.AkunWali ? '1. Buka ' + url + '\n2. Masuk dengan nomor HP dan password Bapak/Ibu\n3. Di Beranda, tekan tombol *SK*, lalu *Cetak / Simpan PDF*.\n'
+      : '1. Buka ' + url + '\n2. Pilih *Daftar wali santri* (bila belum punya akun), tunggu disetujui, lalu masuk\n3. Di Beranda, tekan tombol *SK*, lalu *Cetak / Simpan PDF*.\n') +
+    (x.SKKode ? '\nCek keaslian SK: ' + url + '/?sk=' + x.SKKode + '\n' : '') +
+    '\nJazakumullahu khairan.\n' + (c.pjSubsidi || '') + ' – PJ Program Subsidi ' + (c.namaLembaga || "PP Al I'tisham");
+}
+/** Kirim kabar SK ke banyak wali: satu tombol per wali (WhatsApp membuka satu chat per klik). */
+function waMassalSK(daftar) {
+  const ada = daftar.filter(function (x) { return x.HP; }), tanpa = daftar.length - ada.length;
+  S.cache.waTerkirim = S.cache.waTerkirim || {};
+  bukaModal('<h3>Kabar SK ke wali (' + ada.length + ')</h3><p class="ket" style="margin-top:0">Klik <b>Kirim</b> satu per satu. WhatsApp terbuka dengan pesan siap kirim; tekan kirim di WhatsApp, lalu kembali ke sini untuk wali berikutnya.' + (tanpa ? ' <b>' + tanpa + '</b> penerima belum punya nomor HP.' : '') + '</p>' +
+    '<div class="gulir" style="max-height:360px"><table class="tabel"><tbody>' + ada.map(function (x) {
+      const sdh = S.cache.waTerkirim[x.ID];
+      return '<tr><td><b>' + h(x.Santri) + '</b><div class="ket">' + h(x.Wali || x.NamaOrtu) + ' · ' + h(x.HP) + '</div></td><td class="ket">' + h(x.SKNomor) + '</td><td style="text-align:right"><a class="' + (sdh ? 'btn2' : 'btn') + ' btnK" data-wa="' + x.ID + '" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="' + h(linkWA(x.HP, pesanWASK(x))) + '">' + (sdh ? '✓ Terkirim' : 'Kirim') + '</a></td></tr>';
+    }).join('') + '</tbody></table></div><div class="aksi"><button class="btn2" onclick="tutupModal()">Selesai</button></div>', function (m) {
+    m.querySelectorAll('[data-wa]').forEach(function (a) { a.addEventListener('click', function () { S.cache.waTerkirim[a.dataset.wa] = 1; a.className = 'btn2 btnK'; a.textContent = '✓ Terkirim'; }); });
+  });
+}
 HAL.penerima = function () {
   S.cache.perPen = S.cache.perPen || S.st.periodeAktif;
   api('daftarPengajuan', { PeriodeID: S.cache.perPen }).then(function (daftar) {
     const p = daftar.filter(function (x) { return x.Status === 'SK terbit'; });
     const tot = p.reduce(function (a, x) { return a + Math.max(0, (Number(x.SyahriyahNormal) || 0) - (Number(x.Ditetapkan) || 0)); }, 0);
     el('isi').innerHTML = '<div class="baris" style="justify-content:space-between"><label class="ket">Periode <select class="inp" id="pilPer2" style="width:auto;min-height:36px">' + opsiPeriode(S.cache.perPen) + '</select></label>' +
-      '<div class="baris"><button class="btn2" id="btnXls">Unduh Excel</button><button class="btn" id="btnCetakSemua"' + (p.length ? '' : ' disabled') + '>Cetak SK terpilih</button></div></div>' +
+      '<div class="baris"><button class="btn2" id="btnWAMassal"' + (p.length ? '' : ' disabled') + '>WA ke wali terpilih</button><button class="btn2" id="btnXls">Unduh Excel</button><button class="btn" id="btnCetakSemua"' + (p.length ? '' : ' disabled') + '>Cetak SK terpilih</button></div></div>' +
       '<div class="statistik"><div class="kartu"><div><div class="ket">Penerima</div><b>' + p.length + '</b></div></div><div class="kartu"><div><div class="ket">Total subsidi pondok</div><b>' + rp(tot) + '</b><div class="ket">per bulan</div></div></div></div>' +
       (p.length ? '<div class="gulir"><table class="tabel"><thead><tr><th><input type="checkbox" id="cekP" aria-label="Pilih semua"></th><th>Nomor SK</th><th>Santri</th><th>Jenjang</th><th>Kampus</th><th>Normal</th><th>Bayar / bulan</th><th>Subsidi</th><th></th></tr></thead><tbody>' +
-        p.map(function (x) { return '<tr><td><input type="checkbox" class="cekP" value="' + x.ID + '" aria-label="Pilih"></td><td>' + h(x.SKNomor) + '</td><td><b>' + h(x.Santri) + '</b><div class="ket">' + h(x.Wali) + '</div></td><td>' + h(x.Jenjang) + ' ' + h(x.Kelas) + '</td><td>' + h(x.Kampus) + '</td><td>' + rp(x.SyahriyahNormal) + '</td><td><b>' + rp(x.Ditetapkan) + '</b></td><td>' + rp(Math.max(0, x.SyahriyahNormal - x.Ditetapkan)) + '</td><td><button class="btn2 btnK" data-sk="' + x.ID + '">SK</button></td></tr>'; }).join('') +
+        p.map(function (x) { return '<tr><td><input type="checkbox" class="cekP" value="' + x.ID + '" aria-label="Pilih"></td><td>' + h(x.SKNomor) + '</td><td><b>' + h(x.Santri) + '</b><div class="ket">' + h(x.Wali) + '</div></td><td>' + h(x.Jenjang) + ' ' + h(x.Kelas) + '</td><td>' + h(x.Kampus) + '</td><td>' + rp(x.SyahriyahNormal) + '</td><td><b>' + rp(x.Ditetapkan) + '</b></td><td>' + rp(Math.max(0, x.SyahriyahNormal - x.Ditetapkan)) + '</td><td><button class="btn2 btnK" data-sk="' + x.ID + '">SK</button> <a class="btn2 btnK" style="text-decoration:none;display:inline-flex;align-items:center' + (x.HP ? '' : ';opacity:.4;pointer-events:none') + '" target="_blank" rel="noopener" title="' + (x.HP ? 'Kirim kabar SK ke ' + h(x.HP) : 'Nomor HP wali belum ada') + '" href="' + (x.HP ? h(linkWA(x.HP, pesanWASK(x))) : '#') + '">WA</a></td></tr>'; }).join('') +
         '</tbody></table></div>' : '<div class="kartu kosong">Belum ada SK terbit pada periode ini.</div>');
     el('pilPer2').onchange = function () { S.cache.perPen = this.value; HAL.penerima(); };
+    el('btnWAMassal').onclick = function () {
+      let ids = Array.prototype.filter.call(el('isi').querySelectorAll('.cekP'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+      waMassalSK(ids.length ? p.filter(function (x) { return ids.indexOf(x.ID) >= 0; }) : p);
+    };
     el('isi').querySelectorAll('[data-sk]').forEach(function (b) { b.onclick = function () { cetakSK([b.dataset.sk]); }; });
     if (el('cekP')) el('cekP').onchange = function () { const v = this.checked; el('isi').querySelectorAll('.cekP').forEach(function (c) { c.checked = v; }); };
     el('btnCetakSemua').onclick = function () {
