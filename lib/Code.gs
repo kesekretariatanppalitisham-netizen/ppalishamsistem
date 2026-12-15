@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.7';
+const VERSI = 'PPAI-1.8';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -239,6 +239,7 @@ const AKSI = {
 
   // Program & monitoring
   simpanProgram:     { peran: ['Kabid', 'Admin'], tulis: true, f: simpanProgram_ },
+  imporProgram:      { peran: ['Kabid', 'Admin'], tulis: true, f: imporProgram_ },
   alurProgram:       { tulis: true, f: alurProgram_ },
   simpanMonitoring:  { peran: ['Kabid', 'Admin'], tulis: true, f: simpanMonitoring_ },
   dataProgram:       { f: dataProgram_ }
@@ -1137,6 +1138,51 @@ function simpanProgram_(d, u) {
   }
   catat_(u, 'Simpan program', 'Program', p.Nama);
   return { ID: p.ID, data: dataProgram_({ Tahun: p.Tahun }, u) };
+}
+
+/** Impor program kerja dari Excel. Semua baris diperiksa dulu; bila ada yang salah tidak ada yang disimpan.
+ *  Nama program yang sudah ada di bidang & tahun yang sama diperbarui (bila masih draf/perlu revisi). */
+function imporProgram_(d, u) {
+  const c = configObj_();
+  const tahun = teks_(d.Tahun) || c.tahunAktif;
+  if (!/^\d{4}\/\d{4}$/.test(tahun)) throw galat_('Tahun pelajaran tidak valid.');
+  const baris = (d.baris || []).slice(0, 500);
+  if (!baris.length) throw galat_('Tidak ada baris yang diimpor.');
+  const bidang = baca_('Bidang'), prog = baca_('Program').filter(function (p) { return p.Tahun === tahun; });
+  const bulanSah = []; const a = Number(tahun.slice(0, 4));
+  for (let i = 0; i < 12; i++) { const m = (6 + i) % 12, y = a + (6 + i >= 12 ? 1 : 0); bulanSah.push(y + '-' + ('0' + (m + 1)).slice(-2)); }
+  const salah = [], siap = [], kunciFile = {};
+  baris.forEach(function (b, i) {
+    const no = 'Baris ' + (Number(b._baris) || i + 2) + ': ', err = [];
+    let bid = null;
+    const nb = teks_(b.Bidang).toLowerCase();
+    if (nb) bid = bidang.filter(function (x) { return x.Nama.trim().toLowerCase() === nb; })[0];
+    else if (u.BidangID && !punya_(u, 'Admin')) bid = bidang.filter(function (x) { return x.ID === u.BidangID; })[0];
+    if (!bid) err.push(nb ? 'bidang "' + teks_(b.Bidang) + '" tidak ada di daftar' : 'bidang kosong');
+    else if (!bolehBidang_(u, bid.ID)) err.push('Anda hanya dapat mengimpor program bidang ' + (bidang.filter(function (x) { return x.ID === u.BidangID; })[0] || {}).Nama);
+    const nama = teks_(b.Nama);
+    if (!nama) err.push('nama program kosong');
+    const target = Number(String(b.Target || '').replace(/\s/g, '').replace(',', '.'));
+    if (!(target > 0)) err.push('target harus angka lebih dari 0');
+    const bulan = (b.Bulan || []).filter(function (x) { return bulanSah.indexOf(x) >= 0; });
+    const k = (bid ? bid.ID : '') + '|' + nama.toLowerCase();
+    if (nama && kunciFile[k]) err.push('program "' + nama + '" ganda di file'); kunciFile[k] = 1;
+    const lama = bid && nama ? prog.filter(function (p) { return p.BidangID === bid.ID && p.Nama.trim().toLowerCase() === nama.toLowerCase(); })[0] : null;
+    if (lama && ['Draf', 'Perlu revisi'].indexOf(lama.Status) < 0 && !punya_(u, 'Admin')) err.push('program "' + nama + '" sudah ' + lama.Status.toLowerCase() + ', tidak dapat diubah lewat impor');
+    if (err.length) { salah.push(no + err.join('; ')); return; }
+    siap.push({ lama: lama, o: { BidangID: bid.ID, Nama: nama.slice(0, 200), Tujuan: teks_(b.Tujuan).slice(0, 1000), Sasaran: teks_(b.Sasaran).slice(0, 500), PJ: teks_(b.PJ).slice(0, 100),
+      Indikator: teks_(b.Indikator).slice(0, 500), Target: String(target), Satuan: teks_(b.Satuan).slice(0, 40), Bulan: JSON.stringify(bulan), Anggaran: rupiahAngka_(b.Anggaran) } });
+  });
+  if (salah.length) throw galat_('Belum ada yang disimpan. Perbaiki dulu:\n' + salah.slice(0, 15).join('\n') + (salah.length > 15 ? '\n… dan ' + (salah.length - 15) + ' baris lain.' : ''));
+  const ubahList = [], baru = [], ajukan = !!d.ajukan;
+  siap.forEach(function (x) {
+    if (x.lama) { Object.assign(x.lama, x.o); if (ajukan && ['Draf', 'Perlu revisi'].indexOf(x.lama.Status) >= 0) x.lama.Status = 'Diajukan'; ubahList.push(x.lama); }
+    else baru.push(Object.assign({ ID: uid_(), Tahun: tahun, Status: ajukan ? 'Diajukan' : 'Draf', CatatanPimpinan: '', Dibuat: sekarang_(), Oleh: u.Nama }, x.o));
+  });
+  tulisBanyak_('Program', ubahList, baru);
+  if (ajukan) notifPeran_(['Pimpinan'], (baru.length + ubahList.length) + ' program kerja ' + tahun + ' diajukan lewat impor oleh ' + u.Nama, 'program');
+  catat_(u, 'Impor program kerja', 'Program', tahun + ': ' + baru.length + ' baru, ' + ubahList.length + ' diperbarui');
+  return { pesan: baru.length + ' program baru' + (ubahList.length ? ', ' + ubahList.length + ' diperbarui' : '') + (ajukan ? ', diajukan ke pimpinan' : ' (status Draf)') + '.', data: dataProgram_({ Tahun: tahun }, u) };
 }
 
 function alurProgram_(d, u) {

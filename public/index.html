@@ -301,7 +301,7 @@ function linkWA(hp, pesan) {
 }
 function chipStatus(s) {
   const w = { 'Draf': 'c-abu', 'Diajukan': 'c-kuning', 'Verifikasi': 'c-abu', 'Perlu dilengkapi': 'c-oranye', 'Wawancara': 'c-biru', 'Rapat': 'c-kuning', 'SK terbit': 'c-hijau', 'Ditolak': 'c-merah',
-    'Baru': 'c-oranye', 'Didisposisikan': 'c-biru', 'Diproses': 'c-biru', 'Selesai': 'c-hijau', 'Konsep': 'c-abu', 'Menunggu sekretaris': 'c-kuning', 'Menunggu pimpinan': 'c-kuning',
+    'Baru': 'c-oranye', 'Diperbarui': 'c-biru', 'Didisposisikan': 'c-biru', 'Diproses': 'c-biru', 'Selesai': 'c-hijau', 'Konsep': 'c-abu', 'Menunggu sekretaris': 'c-kuning', 'Menunggu pimpinan': 'c-kuning',
     'Perlu revisi': 'c-oranye', 'Disetujui': 'c-hijau', 'Final': 'c-hijau', 'Dibatalkan': 'c-merah', 'Berjalan': 'c-biru', 'Tertunda': 'c-oranye' }[s] || 'c-abu';
   return '<span class="chip ' + w + '">' + h(s) + '</span>';
 }
@@ -1436,10 +1436,11 @@ HAL.program = function (idPilih) {
     const bidangAda = S.st.bidang.filter(function (b) { return b.Aktif === 'Ya'; });
     el('isi').innerHTML = '<div class="baris" style="justify-content:space-between"><div class="baris"><label class="ket">Tahun <select class="inp" id="thProg" style="width:auto;min-height:36px">' + opsiTahun(D) + '</select></label>' +
       (kabid ? '<b>' + h(namaBidang(S.st.saya.BidangID)) + '</b>' : '<label class="ket">Bidang <select class="inp" id="bidProg" style="width:auto;min-height:36px"><option value="">Semua bidang</option>' + bidangAda.map(function (b) { return '<option value="' + b.ID + '"' + (b.ID === S.cache.filBid ? ' selected' : '') + '>' + h(b.Nama) + '</option>'; }).join('') + '</select></label>') + '</div>' +
-      (punya('Kabid') || punya('Admin') ? '<button class="btn" id="btnProgBaru">+ Program baru</button>' : '') + '</div><div id="daftarProg"></div>';
+      (punya('Kabid') || punya('Admin') ? '<div class="baris"><button class="btn2" id="btnProgImpor">Impor dari Excel</button><button class="btn" id="btnProgBaru">+ Program baru</button></div>' : '') + '</div><div id="daftarProg"></div>';
     el('thProg').onchange = function () { S.cache.tahunProg = this.value; HAL.program(); };
     if (el('bidProg')) el('bidProg').onchange = function () { S.cache.filBid = this.value; gambarProg(); };
     if (el('btnProgBaru')) el('btnProgBaru').onclick = function () { formProg(null); };
+    if (el('btnProgImpor')) el('btnProgImpor').onclick = imporProgExcel;
     gambarProg();
     if (idPilih) { const p = D.program.find(function (x) { return x.ID === idPilih; }); if (p) detProg(p); }
   }).catch(function (e) { el('isi').innerHTML = '<div class="kartu kosong">' + h(e.message) + '</div>'; });
@@ -1486,6 +1487,106 @@ function detProg(p) {
     on('pgSelesai', function () { alur('selesai', '', 'Program ditandai selesai.'); });
     on('pgHapus', function () { konfirmasi('Hapus program "' + h(p.Nama) + '"?', function () { alur('hapus', '', 'Program dihapus.'); }, 'Hapus', true); });
     on('pgIsi', function () { tutupModal(); S.cache.monProg = p.ID; buka('monitoring'); });
+  });
+}
+/* ---------- Impor program kerja dari Excel ---------- */
+function bulanLabel(b) { return BLN3[Number(b.slice(5)) - 1] + ' ' + b.slice(0, 4); }
+function templateProgExcel() {
+  const D = S.cache.prog, tahun = D.tahun, bln = bulanTP(tahun);
+  const kabid = punya('Kabid') && !punya('Admin');
+  const bidangAda = S.st.bidang.filter(function (b) { return b.Aktif === 'Ya' && (!kabid || b.ID === S.st.saya.BidangID); });
+  pakaiExcel().then(function () {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Program'), pt = wb.addWorksheet('Petunjuk');
+    const kol = ['Bidang', 'Nama program', 'Tujuan', 'Sasaran', 'Penanggung jawab', 'Indikator capaian', 'Target', 'Satuan', 'Anggaran (Rp)'].concat(bln.map(bulanLabel));
+    const hr = ws.addRow(kol); hr.font = { bold: true }; hr.alignment = { vertical: 'middle', wrapText: true };
+    hr.eachCell(function (c, i) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i <= 9 ? 'FFE6F2EA' : 'FFFFF4D6' } }; });
+    // Program yang sudah ada (tahun & cakupan ini) ikut dimuat agar bisa diubah lalu diimpor ulang
+    D.program.filter(function (p) { return !kabid || p.BidangID === S.st.saya.BidangID; }).forEach(function (p) {
+      ws.addRow([namaBidang(p.BidangID), p.Nama, p.Tujuan, p.Sasaran, p.PJ, p.Indikator, Number(p.Target) || p.Target, p.Satuan, p.Anggaran ? Number(p.Anggaran) : ''].concat(bln.map(function (b) { return (p.Bulan || []).indexOf(b) >= 0 ? 'x' : ''; })));
+    });
+    [30, 36, 34, 24, 22, 30, 9, 14, 15].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+    for (let i = 10; i <= 21; i++) { ws.getColumn(i).width = 9; ws.getColumn(i).alignment = { horizontal: 'center' }; }
+    ws.getColumn(9).numFmt = '#,##0';
+    ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 1 }];
+    for (let r = 2; r <= 300; r++) {
+      ws.getCell('A' + r).dataValidation = { type: 'list', allowBlank: true, formulae: ['Petunjuk!$A$4:$A$' + (bidangAda.length + 3)], showErrorMessage: true, errorTitle: 'Bidang', error: 'Pilih bidang dari daftar.' };
+      ws.getCell('G' + r).dataValidation = { type: 'decimal', operator: 'greaterThan', allowBlank: true, formulae: [0], showErrorMessage: true, errorTitle: 'Target', error: 'Target berupa angka lebih dari 0.' };
+    }
+    pt.addRow(['PETUNJUK IMPOR PROGRAM KERJA TAHUN PELAJARAN ' + tahun]).font = { bold: true, size: 13 };
+    pt.addRow([]);
+    pt.addRow(['Daftar bidang / seksi']).font = { bold: true };
+    bidangAda.forEach(function (b) { pt.addRow([b.Nama]); });
+    pt.addRow([]);
+    ['Isi lembar "Program": satu baris satu program. Baris yang sudah ada adalah program ' + tahun + ' saat ini.',
+     'Bidang: pilih dari daftar' + (kabid ? ' (Anda hanya dapat mengisi bidang ' + namaBidang(S.st.saya.BidangID) + ').' : '.'),
+     'Nama program dan Target (angka) wajib diisi. Satuan contoh: kegiatan, setoran, santri.',
+     'Anggaran ditulis angka saja, tanpa Rp dan titik, contoh 1500000.',
+     'Kolom bulan (Jul ' + tahun.slice(0, 4) + ' s.d. Jun ' + tahun.slice(5) + '): tulis x pada bulan pelaksanaan.',
+     'Nama program yang sudah ada di bidang yang sama akan DIPERBARUI (bila masih Draf / Perlu revisi). Nama baru = program baru.',
+     'Program hasil impor berstatus Draf, kecuali dicentang "Langsung ajukan ke pimpinan" saat impor.',
+     'Menghapus baris di file ini TIDAK menghapus program di aplikasi.'].forEach(function (t) { pt.addRow(['• ' + t]); });
+    pt.getColumn(1).width = 110;
+    return wb.xlsx.writeBuffer();
+  }).then(function (buf) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'Template program kerja ' + tahun.replace('/', '-') + (kabid ? ' ' + namaBidang(S.st.saya.BidangID) : '') + '.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+  }).catch(function (e) { toast(e.message, true); });
+}
+function bacaProgExcel(file, tahun) {
+  const bln = bulanTP(tahun), label = {}; bln.forEach(function (b) { label[bulanLabel(b).toLowerCase()] = b; });
+  const sinonim = { bidang: 'Bidang', 'bidang/seksi': 'Bidang', 'nama program': 'Nama', program: 'Nama', nama: 'Nama', tujuan: 'Tujuan', sasaran: 'Sasaran', 'penanggung jawab': 'PJ', pj: 'PJ',
+    'indikator capaian': 'Indikator', indikator: 'Indikator', target: 'Target', 'target (angka)': 'Target', satuan: 'Satuan', 'anggaran (rp)': 'Anggaran', anggaran: 'Anggaran' };
+  return pakaiExcel().then(function () { return file.arrayBuffer(); }).then(function (buf) {
+    const wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function () { return wb; });
+  }).then(function (wb) {
+    const ws = wb.getWorksheet('Program') || wb.worksheets[0];
+    if (!ws) throw new Error('File tidak berisi lembar data.');
+    const peta = {}, petaBln = {};
+    ws.getRow(1).eachCell(function (c, i) { const t = nilaiSel(c.value).trim().toLowerCase().replace(/\s+/g, ' '); if (sinonim[t]) peta[i] = sinonim[t]; else if (label[t]) petaBln[i] = label[t]; });
+    const ada = function (k) { return Object.keys(peta).some(function (i) { return peta[i] === k; }); };
+    if (!ada('Nama') || !ada('Target')) throw new Error('Baris pertama harus berisi judul kolom (minimal Nama program dan Target). Gunakan template dari aplikasi.');
+    if (!Object.keys(petaBln).length) throw new Error('Kolom bulan tidak dikenali. Pastikan template untuk tahun pelajaran ' + tahun + ' (judul kolom seperti "Jul ' + tahun.slice(0, 4) + '").');
+    const baris = [];
+    ws.eachRow(function (row, n) {
+      if (n === 1) return;
+      const o = { _baris: n, Bulan: [] };
+      Object.keys(peta).forEach(function (i) { o[peta[i]] = nilaiSel(row.getCell(Number(i)).value).trim(); });
+      Object.keys(petaBln).forEach(function (i) { const v = nilaiSel(row.getCell(Number(i)).value).trim().toLowerCase(); if (v && ['0', '-', 'tidak', 'no', 'false'].indexOf(v) < 0) o.Bulan.push(petaBln[i]); });
+      if (o.Nama || o.Target || o.Tujuan) baris.push(o);
+    });
+    return baris;
+  });
+}
+function imporProgExcel() {
+  const D = S.cache.prog, tahun = D.tahun; let data = [];
+  bukaModal('<h3>Impor program kerja ' + h(tahun) + ' dari Excel</h3>' +
+    '<ol class="ket" style="margin:0 0 10px;padding-left:18px"><li>Unduh template (berisi program ' + h(tahun) + ' yang sudah ada).</li><li>Isi atau ubah baris di Excel; tandai bulan pelaksanaan dengan x, lalu simpan.</li><li>Unggah filenya di sini, periksa pratinjau, lalu klik Impor.</li></ol>' +
+    '<div class="baris" style="margin-bottom:10px"><button class="btn2" id="ipTpl">Unduh template</button><input type="file" id="ipFile" accept=".xlsx"></div>' +
+    '<div id="ipPv"></div><label class="baris" style="margin-top:8px;gap:6px"><input type="checkbox" id="ipAju"> Langsung ajukan ke pimpinan <span class="ket">(tanpa centang: status Draf, bisa diperiksa dulu)</span></label>' +
+    '<pre id="ipErr" class="ket" style="white-space:pre-wrap;color:#a12a2a;margin:8px 0 0"></pre>' +
+    '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="ipGo" disabled>Impor</button></div>', function () {
+    el('ipTpl').onclick = templateProgExcel;
+    el('ipFile').onchange = function () {
+      const f = this.files[0]; el('ipErr').textContent = ''; el('ipPv').innerHTML = '<div class="ket">Membaca file…</div>'; el('ipGo').disabled = true;
+      if (!f) return;
+      bacaProgExcel(f, tahun).then(function (b) {
+        data = b;
+        const ada = {}; D.program.forEach(function (p) { ada[namaBidang(p.BidangID).toLowerCase() + '|' + p.Nama.trim().toLowerCase()] = 1; });
+        const bidSaya = punya('Kabid') && !punya('Admin') ? namaBidang(S.st.saya.BidangID) : '';
+        const st = function (x) { return ada[String(x.Bidang || bidSaya).toLowerCase() + '|' + String(x.Nama || '').trim().toLowerCase()] ? 'Diperbarui' : 'Baru'; };
+        const nBaru = b.filter(function (x) { return st(x) === 'Baru'; }).length;
+        el('ipPv').innerHTML = '<div class="ket" style="margin-bottom:6px"><b>' + b.length + ' baris</b> terbaca: ' + nBaru + ' program baru, ' + (b.length - nBaru) + ' diperbarui.</div>' +
+          '<div class="gulir" style="max-height:260px"><table class="tabel"><thead><tr><th>Baris</th><th>Bidang</th><th>Program</th><th>Target</th><th>Anggaran</th><th>Bulan</th><th></th></tr></thead><tbody>' +
+          b.map(function (x) { return '<tr><td>' + x._baris + '</td><td>' + h(x.Bidang || bidSaya) + '</td><td><b>' + h(x.Nama) + '</b><div class="ket">' + h(x.PJ) + '</div></td><td>' + h(x.Target) + ' ' + h(x.Satuan) + '</td><td>' + (x.Anggaran ? rp(String(x.Anggaran).replace(/[^0-9]/g, '')) : '–') + '</td><td class="ket">' + x.Bulan.map(function (m) { return BLN3[Number(m.slice(5)) - 1]; }).join(', ') + '</td><td>' + chipStatus(st(x)) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        el('ipGo').disabled = !b.length;
+      }).catch(function (e) { el('ipPv').innerHTML = ''; el('ipErr').textContent = e.message; });
+    };
+    el('ipGo').onclick = function () {
+      el('ipGo').disabled = true; el('ipErr').textContent = '';
+      api('imporProgram', { Tahun: tahun, baris: data, ajukan: el('ipAju').checked }).then(function (r) { S.cache.prog = r.data; tutupModal(); toast(r.pesan); muatUlang(); HAL.program(); })
+        .catch(function (e) { el('ipErr').textContent = e.message; el('ipGo').disabled = false; });
+    };
   });
 }
 function formProg(p) {
