@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-2.0';
+const VERSI = 'PPAI-2.1';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -1307,7 +1307,7 @@ function dataAdmin_(d, u) {
   const admin = punya_(u, 'Admin');
   return {
     users: users.filter(function (x) { return admin || x.Peran.split(',').indexOf('Wali') >= 0; }).map(function (x) {
-      const o = pilih_(x, ['ID', 'Username', 'Nama', 'NoHP', 'Peran', 'BidangID', 'Jabatan', 'Aktif', 'Dibuat']);
+      const o = pilih_(x, ['ID', 'Username', 'Nama', 'NoHP', 'Peran', 'BidangID', 'Jabatan', 'Aktif', 'Dibuat', 'WajibGanti']);
       o.Klaim = jsonAman_(x.Klaim, []);
       o.santri = ws.filter(function (w) { return w.WaliID === x.ID; }).map(function (w) { const s = santri[w.SantriID] || {}; return { ID: w.SantriID, Nama: s.Nama || '', NIS: s.NIS || '', Hubungan: w.Hubungan }; });
       return o;
