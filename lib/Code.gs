@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-1.4';
+const VERSI = 'PPAI-1.5';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -212,6 +212,7 @@ const AKSI = {
   hapusImpor:        { peran: ['Admin'], tulis: true, f: hapusImpor_ },
   hapusPengajuan:    { peran: ['Admin'], tulis: true, f: hapusPengajuan_ },
   hapusData:         { peran: ['Admin'], tulis: true, f: hapusData_ },
+  imporUser:         { peran: ['Admin'], tulis: true, f: imporUser_ },
 
   // Santri
   daftarSantri:      { peran: ['Admin', 'Petugas Beasiswa', 'Pimpinan', 'Sekretaris'], f: daftarSantri_ },
@@ -1281,6 +1282,54 @@ function simpanUser_(d, u) {
     catat_(u, 'Buat akun', 'Users', nama);
   }
   return dataAdmin_({}, u);
+}
+
+/** Impor akun pengurus dari Excel. Username yang sudah ada diperbarui (password tidak diubah); akun baru memakai password awal.
+ *  Semua baris diperiksa dulu: bila ada yang salah, tidak ada yang disimpan. */
+function imporUser_(d, u) {
+  const baris = (d.baris || []).slice(0, 500);
+  if (!baris.length) throw galat_('Tidak ada baris yang diimpor.');
+  const rows = baca_('Users'), bidang = baca_('Bidang'), salah = [], hasil = [], dipakaiUN = {}, dipakaiHP = {};
+  const peranStaf = PERAN.filter(function (p) { return p !== 'Wali'; });
+  baris.forEach(function (b, i) {
+    const no = 'Baris ' + (Number(b._baris) || i + 2) + ': ';
+    const nama = teks_(b.Nama);
+    let hp = normalHP_(b.NoHP); if (/^8\d{7,}$/.test(hp)) hp = '0' + hp;
+    const un = (teks_(b.Username).toLowerCase() || hp);
+    const peran = teks_(b.Peran).split(/[,;\/]+/).map(function (p) { p = p.trim().toLowerCase(); return peranStaf.filter(function (x) { return x.toLowerCase() === p || (p === 'petugas' && x === 'Petugas Beasiswa'); })[0] || (p ? '?' + p : ''); }).filter(String);
+    const err = [];
+    if (!nama) err.push('nama kosong');
+    if (!/^[a-z0-9._-]{3,30}$/.test(un)) err.push('username "' + un + '" tidak valid (3–30 huruf kecil/angka) dan tidak ada nomor HP');
+    if (!peran.length) err.push('peran kosong');
+    peran.filter(function (p) { return p.charAt(0) === '?'; }).forEach(function (p) { err.push('peran "' + p.slice(1) + '" tidak dikenal'); });
+    const lama = rows.filter(function (x) { return x.Username.toLowerCase() === un; })[0];
+    if (lama && lama.Peran.split(',').indexOf('Wali') >= 0) err.push('username ' + un + ' milik akun wali');
+    if (dipakaiUN[un]) err.push('username ' + un + ' ganda di file'); dipakaiUN[un] = 1;
+    if (hp) {
+      if (dipakaiHP[hp]) err.push('nomor HP ' + hp + ' ganda di file'); dipakaiHP[hp] = 1;
+      if (rows.some(function (x) { return x !== lama && x.NoHP && normalHP_(x.NoHP) === hp; })) err.push('nomor HP ' + hp + ' sudah dipakai akun lain');
+    }
+    let bid = '';
+    if (teks_(b.Bidang)) {
+      const bb = bidang.filter(function (x) { return x.Nama.trim().toLowerCase() === teks_(b.Bidang).toLowerCase(); })[0];
+      if (!bb) err.push('bidang "' + teks_(b.Bidang) + '" tidak ada di Pengaturan → Bidang'); else bid = bb.ID;
+    }
+    if (peran.indexOf('Kabid') >= 0 && !bid && !err.length) err.push('peran Kabid wajib diisi kolom Bidang');
+    if (lama && lama.ID === u.ID && peran.indexOf('Admin') < 0) err.push('tidak boleh mencabut peran Admin akun sendiri');
+    if (err.length) salah.push(no + err.join('; '));
+    else hasil.push({ lama: lama, data: { Username: un, Nama: nama.slice(0, 100), NoHP: hp, Peran: peran.join(','), BidangID: bid, Jabatan: teks_(b.Jabatan).slice(0, 100) } });
+  });
+  if (salah.length) throw galat_('Belum ada yang disimpan. Perbaiki dulu:\n' + salah.slice(0, 15).join('\n') + (salah.length > 15 ? '\n… dan ' + (salah.length - 15) + ' baris lain.' : ''));
+  const ubahList = [], baru = [];
+  hasil.forEach(function (x) {
+    if (x.lama) { if (!x.data.NoHP) x.data.NoHP = x.lama.NoHP; Object.assign(x.lama, x.data, { Aktif: x.lama.Aktif === 'Tidak' ? 'Tidak' : 'Ya' }); ubahList.push(x.lama); }
+    else { const salt = uid_(); baru.push(Object.assign({ ID: uid_() }, x.data, { PasswordHash: hash_(PASSWORD_AWAL, salt), Salt: salt, Aktif: 'Ya', Klaim: '', Dibuat: sekarang_(), WajibGanti: 'Ya' })); }
+  });
+  tulisBanyak_('Users', ubahList, baru);
+  catat_(u, 'Impor akun pengurus', 'Users', baru.length + ' baru, ' + ubahList.length + ' diperbarui');
+  const r = dataAdmin_({}, u);
+  r.pesan = baru.length + ' akun baru dibuat' + (ubahList.length ? ', ' + ubahList.length + ' akun diperbarui' : '') + '.';
+  return r;
 }
 
 function resetPassword_(d, u) {

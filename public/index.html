@@ -1699,6 +1699,103 @@ function formTempelSantri() {
 /* =========================================================
  *  PENGGUNA & WALI
  * ========================================================= */
+/* ---------- Impor akun pengurus dari Excel ---------- */
+const KOLOM_IMPOR_USER = ['Nama', 'Username', 'NoHP', 'Peran', 'Bidang', 'Jabatan'];
+function templateUserExcel() {
+  pakaiExcel().then(function () {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Pengguna'), pt = wb.addWorksheet('Petunjuk');
+    const hr = ws.addRow(['Nama', 'Username', 'No HP', 'Peran', 'Bidang', 'Jabatan']); hr.font = { bold: true };
+    hr.eachCell(function (c) { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE6F2EA' } }; });
+    (S.cache.admin.users || []).filter(function (u) { return u.Peran.split(',').indexOf('Wali') < 0 && u.Aktif !== 'Ditolak'; }).forEach(function (u) {
+      ws.addRow([u.Nama, u.Username, u.NoHP, u.Peran.split(',').join(', '), namaBidang(u.BidangID), u.Jabatan]);
+    });
+    [32, 18, 16, 30, 34, 28].forEach(function (w, i) { ws.getColumn(i + 1).width = w; });
+    ws.getColumn(2).numFmt = '@'; ws.getColumn(3).numFmt = '@';
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    const bid = (S.st.bidang || []).filter(function (b) { return b.Aktif === 'Ya'; }).map(function (b) { return b.Nama; });
+    for (let r = 2; r <= 300; r++) {
+      if (bid.length) ws.getCell('E' + r).dataValidation = { type: 'list', allowBlank: true, formulae: ['Petunjuk!$C$3:$C$' + (bid.length + 2)], showErrorMessage: true, errorTitle: 'Bidang', error: 'Pilih bidang dari daftar.' };
+    }
+    pt.addRow(['PETUNJUK IMPOR AKUN PENGURUS']).font = { bold: true, size: 13 };
+    pt.addRow(['Peran yang boleh diisi', '', 'Nama bidang (untuk Kabid)']).font = { bold: true };
+    const peran = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid'];
+    for (let i = 0; i < Math.max(peran.length, bid.length); i++) pt.addRow([peran[i] || '', '', bid[i] || '']);
+    pt.addRow([]);
+    ['Isi di lembar "Pengguna": satu baris satu akun. Baris yang sudah ada adalah akun pengurus saat ini.',
+     'Username: huruf kecil/angka tanpa spasi. Boleh dikosongkan bila No HP diisi (No HP dipakai sebagai username).',
+     'Peran: boleh lebih dari satu, pisahkan dengan koma. Contoh: Sekretaris, Petugas Beasiswa',
+     'Bidang: wajib untuk peran Kabid, pilih dari daftar.',
+     'Username yang sudah ada akan DIPERBARUI (nama, HP, peran, bidang, jabatan); passwordnya tidak berubah.',
+     'Akun baru memakai password awal alitisham123 dan wajib diganti saat pertama masuk.',
+     'Menghapus baris di file ini TIDAK menghapus akun. Hapus akun lewat Pengguna → Ubah → Hapus.',
+     'Akun wali santri tidak diimpor dari sini.'].forEach(function (t) { pt.addRow(['• ' + t]); });
+    pt.getColumn(1).width = 30; pt.getColumn(3).width = 40;
+    return wb.xlsx.writeBuffer();
+  }).then(function (buf) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'Template akun pengurus PP Al Itisham.xlsx'; document.body.appendChild(a); a.click(); a.remove();
+  }).catch(function (e) { toast(e.message, true); });
+}
+function nilaiSel(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'object') {
+    if (v.richText) return v.richText.map(function (x) { return x.text; }).join('');
+    if (v.text !== undefined) return String(v.text);
+    if (v.result !== undefined) return String(v.result);
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+  }
+  return String(v);
+}
+function bacaUserExcel(file) {
+  return pakaiExcel().then(function () { return file.arrayBuffer(); }).then(function (buf) {
+    const wb = new ExcelJS.Workbook(); return wb.xlsx.load(buf).then(function () { return wb; });
+  }).then(function (wb) {
+    const ws = wb.getWorksheet('Pengguna') || wb.worksheets[0];
+    if (!ws) throw new Error('File tidak berisi lembar data.');
+    const peta = {};
+    const sinonim = { nama: 'Nama', 'nama lengkap': 'Nama', username: 'Username', 'user name': 'Username', nohp: 'NoHP', 'no hp': 'NoHP', 'nomor hp': 'NoHP', hp: 'NoHP', 'no. hp': 'NoHP', wa: 'NoHP', peran: 'Peran', bidang: 'Bidang', jabatan: 'Jabatan' };
+    ws.getRow(1).eachCell(function (c, i) { const k = sinonim[nilaiSel(c.value).trim().toLowerCase()]; if (k) peta[i] = k; });
+    if (!Object.keys(peta).some(function (i) { return peta[i] === 'Nama'; }) || !Object.keys(peta).some(function (i) { return peta[i] === 'Peran'; })) throw new Error('Baris pertama harus berisi judul kolom, minimal Nama dan Peran. Gunakan template dari aplikasi.');
+    const baris = [];
+    ws.eachRow(function (row, n) {
+      if (n === 1) return;
+      const o = { _baris: n };
+      Object.keys(peta).forEach(function (i) { o[peta[i]] = nilaiSel(row.getCell(Number(i)).value).trim(); });
+      if (KOLOM_IMPOR_USER.some(function (k) { return o[k]; })) baris.push(o);
+    });
+    return baris;
+  });
+}
+function imporUserExcel() {
+  let data = [];
+  bukaModal('<h3>Impor akun pengurus dari Excel</h3>' +
+    '<ol class="ket" style="margin:0 0 10px;padding-left:18px"><li>Unduh template (berisi akun pengurus yang sudah ada).</li><li>Tambah atau ubah baris di Excel, lalu simpan.</li><li>Unggah filenya di sini, periksa pratinjau, lalu klik Impor.</li></ol>' +
+    '<div class="baris" style="margin-bottom:10px"><button class="btn2" id="iuTpl">Unduh template</button><input type="file" id="iuFile" accept=".xlsx"></div>' +
+    '<div id="iuPv"></div><pre id="iuErr" class="ket" style="white-space:pre-wrap;color:#a12a2a;margin:8px 0 0"></pre>' +
+    '<div class="aksi"><button class="btn2" onclick="tutupModal()">Batal</button><button class="btn" id="iuGo" disabled>Impor</button></div>', function () {
+    el('iuTpl').onclick = templateUserExcel;
+    el('iuFile').onchange = function () {
+      const f = this.files[0]; el('iuErr').textContent = ''; el('iuPv').innerHTML = '<div class="ket">Membaca file…</div>'; el('iuGo').disabled = true;
+      if (!f) return;
+      bacaUserExcel(f).then(function (b) {
+        data = b;
+        const ada = {}; (S.cache.admin.users || []).forEach(function (u) { ada[u.Username.toLowerCase()] = 1; });
+        const status = function (x) { let un = (x.Username || '').toLowerCase(); if (!un) { un = String(x.NoHP || '').replace(/[^0-9]/g, ''); if (/^8/.test(un)) un = '0' + un; if (/^62/.test(un)) un = '0' + un.slice(2); } return ada[un] ? 'perbarui' : 'baru'; };
+        const nBaru = b.filter(function (x) { return status(x) === 'baru'; }).length;
+        el('iuPv').innerHTML = '<div class="ket" style="margin-bottom:6px"><b>' + b.length + ' baris</b> terbaca: ' + nBaru + ' akun baru, ' + (b.length - nBaru) + ' diperbarui.</div>' +
+          '<div class="gulir" style="max-height:260px"><table class="tabel"><thead><tr><th>Baris</th><th>Nama</th><th>Username</th><th>No HP</th><th>Peran</th><th>Bidang</th><th>Jabatan</th><th></th></tr></thead><tbody>' +
+          b.map(function (x) { return '<tr><td>' + x._baris + '</td><td>' + h(x.Nama) + '</td><td>' + h(x.Username) + '</td><td>' + h(x.NoHP) + '</td><td>' + h(x.Peran) + '</td><td>' + h(x.Bidang) + '</td><td>' + h(x.Jabatan) + '</td><td>' + chipStatus(status(x) === 'baru' ? 'Baru' : 'Diperbarui') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        el('iuGo').disabled = !b.length;
+      }).catch(function (e) { el('iuPv').innerHTML = ''; el('iuErr').textContent = e.message; });
+    };
+    el('iuGo').onclick = function () {
+      el('iuGo').disabled = true; el('iuErr').textContent = '';
+      api('imporUser', { baris: data }).then(function (r) { S.cache.admin = r; tutupModal(); toast(r.pesan); HAL.pengguna(); })
+        .catch(function (e) { el('iuErr').textContent = e.message; el('iuGo').disabled = false; });
+    };
+  });
+}
 HAL.pengguna = function () {
   Promise.all([api('dataAdmin', {}), api('daftarSantri', {})]).then(function (r) {
     S.cache.admin = r[0]; S.cache.santri = r[1];
@@ -1707,7 +1804,7 @@ HAL.pengguna = function () {
       return '<div style="border:1px solid #edf2ee;border-radius:12px;padding:12px;margin-bottom:8px"><div class="baris" style="justify-content:space-between"><div><b>' + h(u.Nama) + '</b> · ' + h(u.NoHP) + '<div class="ket">Mendaftar ' + h(tglJam(u.Dibuat)) + ' · santri: ' + u.Klaim.map(function (k) { return h(k.Nama) + (k.NIS ? ' (' + h(k.NIS) + ')' : '') + (k.Hubungan ? ' – ' + h(k.Hubungan) : ''); }).join('; ') + '</div></div>' +
         '<div class="baris"><a class="btn2 btnK" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center" href="' + h(linkWA(u.NoHP, 'Assalamu\'alaikum Bapak/Ibu ' + u.Nama + ', ini Admin TU PP Al I\'tisham terkait pendaftaran akun wali santri.')) + '">WA</a><button class="btnM btnK" data-tolak="' + u.ID + '">Tolak</button><button class="btn btnK" data-setuju="' + u.ID + '">Periksa & setujui</button></div></div></div>';
     }).join('') + '</section>' : '') +
-      '<section class="kartu"><div class="kh"><h2>Pengguna</h2><div class="baris"><select class="inp" id="filPeran" style="width:auto;min-height:36px"><option value="">Semua peran</option><option>Wali</option><option value="staf">Pengurus (selain wali)</option></select><input class="inp" id="cariU" placeholder="Cari nama / HP" style="width:200px;min-height:36px"><button class="btn" id="btnUBaru">+ Akun pengurus</button></div></div><div id="tblU"></div>' +
+      '<section class="kartu"><div class="kh"><h2>Pengguna</h2><div class="baris"><select class="inp" id="filPeran" style="width:auto;min-height:36px"><option value="">Semua peran</option><option>Wali</option><option value="staf">Pengurus (selain wali)</option></select><input class="inp" id="cariU" placeholder="Cari nama / HP" style="width:200px;min-height:36px"><button class="btn2" id="btnUImpor">Impor dari Excel</button><button class="btn" id="btnUBaru">+ Akun pengurus</button></div></div><div id="tblU"></div>' +
       '<p class="ket">Akun baru dan akun yang direset memakai password awal <b>alitisham123</b> dan wajib diganti saat pertama masuk.</p></section>';
     const gambar = function () {
       const q = el('cariU').value.toLowerCase(), f = el('filPeran').value;
@@ -1720,7 +1817,7 @@ HAL.pengguna = function () {
       el('tblU').querySelectorAll('[data-ubah]').forEach(function (b) { b.onclick = function () { formUser(S.cache.admin.users.find(function (u) { return u.ID === b.dataset.ubah; })); }; });
       el('tblU').querySelectorAll('[data-reset]').forEach(function (b) { b.onclick = function () { const u = S.cache.admin.users.find(function (x) { return x.ID === b.dataset.reset; }); konfirmasi('Reset password <b>' + h(u.Nama) + '</b> menjadi <b>alitisham123</b>?', function () { api('resetPassword', { ID: u.ID }).then(function (d) { S.cache.admin = d; toast('Password direset. Sampaikan ke yang bersangkutan.'); }).catch(function (e) { toast(e.message, true); }); }); }; });
     };
-    el('cariU').oninput = gambar; el('filPeran').onchange = gambar; el('btnUBaru').onclick = function () { formUser(null); };
+    el('cariU').oninput = gambar; el('filPeran').onchange = gambar; el('btnUBaru').onclick = function () { formUser(null); }; el('btnUImpor').onclick = imporUserExcel;
     el('isi').querySelectorAll('[data-setuju]').forEach(function (b) { b.onclick = function () { formSetujuiWali(S.cache.admin.users.find(function (u) { return u.ID === b.dataset.setuju; })); }; });
     el('isi').querySelectorAll('[data-tolak]').forEach(function (b) { b.onclick = function () { konfirmasi('Tolak pendaftaran ini?', function () { api('setujuiWali', { ID: b.dataset.tolak, tolak: true }).then(function () { toast('Pendaftaran ditolak.'); muatUlang(); HAL.pengguna(); }).catch(function (e) { toast(e.message, true); }); }, 'Tolak', true); }; });
     gambar();
