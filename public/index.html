@@ -1170,7 +1170,7 @@ function cetakSK(ids) {
       'table.t{border-collapse:collapse;width:100%}table.t td{vertical-align:top;padding:.4mm 1mm}.lbl{width:28mm;font-style:italic}.no{width:7mm;text-align:right;padding-right:2mm!important}' +
       'table.d td{padding:.2mm 1mm;vertical-align:top}table.d .k{width:38mm}.besar{font-size:13.5pt}' +
       '.ttd{display:flex;justify-content:space-between;align-items:flex-end;margin-top:2mm}.qr{font-family:Arial,sans-serif;font-size:6.5pt;text-align:center;width:26mm}.qr svg{width:22mm;height:22mm}' +
-      '.ttdK{position:relative;width:80mm;text-align:center}.ttdK .ruang{position:relative;height:' + (f4 ? '24mm' : '19mm') + '}.ttdK img.tt{position:absolute;left:50%;bottom:-4mm;transform:translateX(-50%);height:calc(100% + 4mm);max-width:64mm;object-fit:contain;z-index:2}.basah img.tt,.basah img.st{display:none}.ttdK img.st{position:absolute;left:4mm;top:-6mm;height:28mm;opacity:.85}.nm{font-weight:700;text-decoration:underline}' +
+      '.ttdK{position:relative;width:80mm;text-align:center}.ttdK .ruang{position:relative;height:' + (f4 ? '24mm' : '19mm') + '}.blok{position:relative}.ttdK img.tt{position:absolute;left:50%;bottom:-8mm;transform:translateX(-50%);height:calc(100% + 9mm);max-width:72mm;object-fit:contain;z-index:2}.ttdK img.st{position:absolute;left:calc(50% - 38.5mm);top:1.5mm;width:34mm;height:34mm;object-fit:contain;opacity:.95;mix-blend-mode:multiply;z-index:3}.basah img.tt,.basah img.st{display:none}.nm{font-weight:700;text-decoration:underline}' +
       '.kaki{margin:0 -16mm 0 -18mm;padding:1mm 10mm 3mm;font-family:Arial,sans-serif;flex:none}.kakiAkta{text-align:center;font-weight:700;font-size:8.5pt;border-bottom:2px solid #000;padding-bottom:1.5mm;margin:0 8mm}' +
       '.kakiBaris{display:flex;gap:4mm;align-items:center;font-size:7.5pt;margin-top:2mm}.semboyan{font-family:"Brush Script MT","Segoe Script",cursive;font-size:12pt;text-align:center;width:32mm;line-height:1.1}.kakiAlamat{flex:1.4}.kakiKontak{flex:1}' +
       '@media print{body{background:#fff}.alat{display:none}.hal{margin:0;box-shadow:none}}';
@@ -1185,8 +1185,8 @@ function cetakSK(ids) {
         '<table class="d" style="margin-left:12mm"><tbody>' + [['Nama Santri', x.Nama.toUpperCase()], ['Kelas/jenjang', (x.Kelas + '/ ' + x.Jenjang).toUpperCase() + (x.JK ? '&nbsp;&nbsp;&nbsp;L/P : ' + h(x.JK) : '')], ['Nama Org tua/Wali', x.Ortu.toUpperCase()], ['No HP', x.HP || '-'], ['Alamat Asal', x.Alamat], ['Kabupaten', x.Kabupaten], ['Provinsi', x.Provinsi]]
           .map(function (r, i) { return '<tr><td class="k">' + r[0] + '</td><td>: ' + (i === 1 ? r[1] : h(r[1])) + '</td></tr>'; }).join('') + '</tbody></table>' +
         '<table class="t" style="margin-top:1mm"><tbody>' + sk.diktum.map(function (dk, i) { return '<tr><td class="lbl">' + terbilangKe(i) + '</td><td style="width:3mm">:</td><td style="text-align:justify">' + isiPola(h(dk), x) + '</td></tr>'; }).join('') + '</tbody></table>' +
-        '<div class="ttd"><div class="qr">' + qr + '<div>Pindai untuk cek keaslian SK</div></div><div class="ttdK">' + h(sk.kota) + ', <u>' + h(hijriah(x.Tanggal, D.hijriOffset)) + '</u><br>' + h(tgl(x.Tanggal)) + '<br>' + h(sk.jabatan) +
-        '<div class="ruang">' + (D.stempel ? '<img class="st" src="' + h(D.stempel) + '" alt="">' : '') + (D.ttd ? '<img class="tt" src="' + h(D.ttd) + '" alt="">' : '') + '</div><div class="nm">' + h(sk.pimpinan) + '</div></div></div>' +
+        '<div class="ttd"><div class="qr">' + qr + '<div>Pindai untuk cek keaslian SK</div></div><div class="ttdK">' + h(sk.kota) + ', <u>' + h(hijriah(x.Tanggal, D.hijriOffset)) + '</u><br>' + h(tgl(x.Tanggal)) + '<div class="blok">' + (D.stempel ? '<img class="st" src="' + h(D.stempel) + '" alt="">' : '') + h(sk.jabatan) +
+        '<div class="ruang">' + (D.ttd ? '<img class="tt" src="' + h(D.ttd) + '" alt="">' : '') + '</div><div class="nm">' + h(sk.pimpinan) + '</div></div></div></div>' +
         '</div>' + htmlKaki(D) + '</section>';
     }).join('');
     w.document.open();
@@ -2072,8 +2072,9 @@ function gambarKecil(file, maks, transparan) {
         // Latar putih/terang dibuat transparan, lalu tepi kosong dipotong (tanda tangan & stempel hasil pindai)
         const px = ctx.getImageData(0, 0, cv.width, cv.height), d = px.data; let x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
         for (let i = 0; i < d.length; i += 4) {
-          const t = (d[i] + d[i + 1] + d[i + 2]) / 3;
-          if (t > 225) d[i + 3] = 0; else if (t > 150) d[i + 3] = Math.round(d[i + 3] * (225 - t) / 75);
+          // Latar = piksel terang yang hampir tak berwarna (putih, kertas, kotak-kotak abu "transparan palsu"); tinta berwarna (stempel ungu/biru) tetap utuh
+          const t = (d[i] + d[i + 1] + d[i + 2]) / 3, sat = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+          if (sat < 40) { if (t > 195) d[i + 3] = 0; else if (t > 140) d[i + 3] = Math.round(d[i + 3] * (195 - t) / 55); }
           if (d[i + 3] > 20) { const p = i / 4, x = p % cv.width, y = (p - x) / cv.width; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
         }
         ctx.putImageData(px, 0, 0);
