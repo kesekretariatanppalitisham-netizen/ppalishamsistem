@@ -518,17 +518,18 @@ function daftarMenu() {
     if (punya('Petugas Beasiswa')) add('Subsidi & Beasiswa', 'rapat', 'Rapat Penetapan', 'kal', pj['Rapat'] || 0);
     add('Subsidi & Beasiswa', 'penerima', 'Penerima & SK', 'award');
   }
+  // Santri & wali di aplikasi ini hanya pemohon/penerima subsidi, bukan data induk seluruh santri
+  if (punya('Admin') || punya('Petugas Beasiswa')) add('Subsidi & Beasiswa', 'santri', 'Santri Penerima Subsidi/Beasiswa', 'orang');
+  if (punya('Admin') || punya('Petugas Beasiswa')) add('Subsidi & Beasiswa', 'wali', 'Wali Pemohon', 'anak', r.waliMenunggu);
   if (punya('Kabid') || punya('Pimpinan') || punya('Admin') || punya('Sekretaris')) {
     add('Program Kerja', 'program', 'Program Bidang', 'target', punya('Pimpinan') ? (r.program || {}).menunggu : 0);
     if (punya('Kabid') || punya('Admin')) add('Program Kerja', 'monitoring', 'Isi Monitoring', 'grafik');
     add('Program Kerja', 'laporan', 'Laporan', 'lap');
   }
   if (punya('Kabid') || punya('Pimpinan') || punya('Admin') || punya('Sekretaris') || punya('Petugas Beasiswa')) add('Rapat', 'rapat-pondok', 'Rapat Pesantren', 'kal', (r.rapatMenunggu || 0) + (r.tugasRapat || 0));
-  if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'santri', 'Data Santri', 'orang');
-  if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'wali', 'Wali Santri', 'anak', r.waliMenunggu);
-  if (punya('Admin')) add('Data', 'pengguna', 'Pengguna', 'kunci');
-  if (punya('Admin') || punya('Petugas Beasiswa')) add('Data', 'pengaturan', 'Pengaturan', 'atur');
-  if (punya('Admin') || punya('Pimpinan')) add('Data', 'log', 'Log Aktivitas', 'log');
+  if (punya('Admin')) add('Sistem', 'pengguna', 'Pengguna', 'kunci');
+  if (punya('Admin') || punya('Petugas Beasiswa')) add('Sistem', 'pengaturan', 'Pengaturan', 'atur');
+  if (punya('Admin') || punya('Pimpinan')) add('Sistem', 'log', 'Log Aktivitas', 'log');
   add('Akun', 'akun', 'Akun Saya', 'anak');
   return m;
 }
@@ -585,7 +586,7 @@ el('btnNotif').onclick = function () {
 
 const JUDUL = { 'rapat-pondok': 'Rapat Pesantren', beranda: 'Beranda', ajukan: 'Pengajuan Subsidi / Beasiswa', anak: 'Data Anak', 'surat-masuk': 'Surat Masuk', 'surat-keluar': 'Surat Keluar', arsip: 'Arsip & Buku Agenda',
   pengajuan: 'Pengajuan Subsidi & Beasiswa', rapat: 'Rapat Penetapan', penerima: 'Penerima & SK', program: 'Program Kerja Bidang', monitoring: 'Monitoring Bulanan',
-  laporan: 'Laporan', santri: 'Data Santri', pengguna: 'Pengguna (Pengurus)', wali: 'Wali Santri', pengaturan: 'Pengaturan', log: 'Log Aktivitas', akun: 'Akun Saya' };
+  laporan: 'Laporan', santri: 'Santri Penerima Subsidi/Beasiswa', pengguna: 'Pengguna (Pengurus)', wali: 'Wali Pemohon Subsidi & Beasiswa', pengaturan: 'Pengaturan', log: 'Log Aktivitas', akun: 'Akun Saya' };
 
 function buka(x, dariHash) {
   const bag = String(x || 'beranda').split('/');
@@ -1788,7 +1789,7 @@ HAL.santri = function () {
   api('daftarSantri', {}).then(function (d) {
     S.cache.santri = d;
     const admin = punya('Admin');
-    el('isi').innerHTML = '<div class="baris" style="justify-content:space-between"><div class="baris"><input class="inp" id="cariS" placeholder="Cari nama / NIS" style="width:220px;min-height:36px">' +
+    el('isi').innerHTML = '<div class="info" style="margin-bottom:10px">Berisi santri yang mengajukan atau menerima subsidi/beasiswa (diinput admin, hasil impor, atau penerima SK lama), <b>bukan</b> data induk seluruh santri pondok.</div><div class="baris" style="justify-content:space-between"><div class="baris"><input class="inp" id="cariS" placeholder="Cari nama / NIS" style="width:220px;min-height:36px">' +
       '<select class="inp" id="filJ" style="width:auto;min-height:36px"><option value="">Semua jenjang</option>' + (S.st.config.jenjang || []).map(function (j) { return '<option>' + h(j) + '</option>'; }).join('') + '</select>' +
       '<select class="inp" id="filSt" style="width:auto;min-height:36px"><option value="Aktif">Aktif</option><option value="">Semua status</option><option>Calon</option><option>Lulus</option><option>Keluar</option></select></div>' +
       (admin ? '<div class="baris"><button class="btn2" id="btnTempelS">Tempel dari Excel</button><button class="btn" id="btnTambahS">+ Santri</button></div>' : '') + '</div><div id="tblS"></div>';
@@ -1941,7 +1942,7 @@ HAL.pengguna = function () {
   Promise.all([api('dataAdmin', {}), api('daftarSantri', {})]).then(function (r) {
     S.cache.admin = r[0]; S.cache.santri = r[1];
     el('isi').innerHTML = '<section class="kartu"><div class="kh"><h2>Akun pengurus</h2><div class="baris"><select class="inp" id="filPeran" style="width:auto;min-height:36px"><option value="">Semua peran</option>' + PERAN_STAF.map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select><input class="inp" id="cariU" placeholder="Cari nama / HP / username" style="width:220px;min-height:36px"><button class="btn2" id="btnUKartu">Cetak kartu login</button><button class="btn2" id="btnUImpor">Impor dari Excel</button><button class="btn" id="btnUBaru">+ Akun pengurus</button></div></div><div id="tblU"></div>' +
-      '<p class="ket">Akun wali santri dikelola di menu <a href="#wali" onclick="buka(\'wali\');return false">Wali Santri</a>. Akun baru dan akun yang direset memakai password awal <b>alitisham123</b> dan wajib diganti saat pertama masuk.</p></section>';
+      '<p class="ket">Akun wali pemohon dikelola di menu <a href="#wali" onclick="buka(\'wali\');return false">Subsidi & Beasiswa → Wali Pemohon</a>. Akun baru dan akun yang direset memakai password awal <b>alitisham123</b> dan wajib diganti saat pertama masuk.</p></section>';
     const gambar = function () {
       const q = el('cariU').value.toLowerCase(), f = el('filPeran').value;
       const x = S.cache.admin.users.filter(function (u) { return !adalahWali(u) && (!q || (u.Nama + ' ' + u.NoHP + ' ' + u.Username).toLowerCase().indexOf(q) >= 0) && (!f || u.Peran.split(',').indexOf(f) >= 0); });
@@ -2354,7 +2355,7 @@ HAL.wali = function () {
     const tab = S.cache.tabWali, admin = punya('Admin');
     const santriById = {}; S.cache.santri.forEach(function (x) { santriById[x.ID] = x; });
     const label = { baru: 'Pendaftar baru', aktif: 'Terdaftar', nonaktif: 'Ditolak / nonaktif' };
-    el('isi').innerHTML = '<div class="filter" id="tabWali" style="margin-bottom:12px">' + Object.keys(label).map(function (k) { return '<button data-t="' + k + '" class="' + (k === tab ? 'aktif' : '') + '">' + label[k] + ' (' + grup[k].length + ')</button>'; }).join('') + '</div><div id="isiWali"></div>';
+    el('isi').innerHTML = '<div class="info" style="margin-bottom:10px">Berisi akun wali yang mendaftar untuk mengajukan subsidi/beasiswa dan mengunduh SK, <b>bukan</b> data seluruh wali santri pondok.</div><div class="filter" id="tabWali" style="margin-bottom:12px">' + Object.keys(label).map(function (k) { return '<button data-t="' + k + '" class="' + (k === tab ? 'aktif' : '') + '">' + label[k] + ' (' + grup[k].length + ')</button>'; }).join('') + '</div><div id="isiWali"></div>';
     el('tabWali').querySelectorAll('button').forEach(function (b) { b.onclick = function () { S.cache.tabWali = b.dataset.t; HAL.wali(); }; });
     const w = el('isiWali');
     if (tab === 'baru') {
@@ -2423,7 +2424,7 @@ function formSetujuiWali(u) {
     const gambar = function () {
       const q = el('cariW').value.toLowerCase();
       const daftar = S.cache.santri.filter(function (s) { return dipilih.indexOf(s.ID) >= 0 || (q && (s.Nama + ' ' + s.NIS).toLowerCase().indexOf(q) >= 0); }).slice(0, 40);
-      el('pilW').innerHTML = daftar.length ? daftar.map(function (s) { return '<label><input type="checkbox" value="' + s.ID + '"' + (dipilih.indexOf(s.ID) >= 0 ? ' checked' : '') + '>' + h(s.Nama) + ' <span class="ket">' + h([s.NIS, s.Jenjang, s.Kelas].filter(String).join(' · ')) + '</span></label>'; }).join('') : '<div class="ket">Tidak ada santri yang cocok. Ketik nama untuk mencari, atau tambahkan dulu di Data Santri.</div>';
+      el('pilW').innerHTML = daftar.length ? daftar.map(function (s) { return '<label><input type="checkbox" value="' + s.ID + '"' + (dipilih.indexOf(s.ID) >= 0 ? ' checked' : '') + '>' + h(s.Nama) + ' <span class="ket">' + h([s.NIS, s.Jenjang, s.Kelas].filter(String).join(' · ')) + '</span></label>'; }).join('') : '<div class="ket">Tidak ada santri yang cocok. Ketik nama untuk mencari, atau tambahkan dulu di menu Santri Penerima Subsidi/Beasiswa.</div>';
       el('pilW').querySelectorAll('input').forEach(function (c) { c.onchange = function () { const i = dipilih.indexOf(c.value); if (c.checked && i < 0) dipilih.push(c.value); if (!c.checked && i >= 0) dipilih.splice(i, 1); }; });
     };
     el('cariW').oninput = gambar; gambar();

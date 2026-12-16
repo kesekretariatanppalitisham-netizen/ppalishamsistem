@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-2.3';
+const VERSI = 'PPAI-2.4';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
