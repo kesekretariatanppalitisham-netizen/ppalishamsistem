@@ -2200,10 +2200,16 @@ function cetakDokRapat(jenis, R) {
     const f4 = D.kertas === 'F4', hari = hariIni();
     const tanggalSurat = R.UndanganTanggal || hari;
     const kotaTgl = function (t) { return h(D.kota || 'Gunungkidul') + ', ' + h(hijriah(t, D.hijriOffset)) + ' H<br>' + h(tgl(t)) + ' M'; };
-    const blokTtd = function (pakai, judulTtd, nama, t) {
-      return '<div class="ttdK">' + (t ? '<div>' + kotaTgl(t) + '</div>' : '') + '<div class="blok">' + (pakai && D.stempel ? '<img class="st" src="' + h(D.stempel) + '" alt="">' : '') + h(judulTtd) +
-        '<div class="ruang">' + (pakai && D.ttd ? '<img class="tt" src="' + h(D.ttd) + '" alt="">' : '') + '</div><div class="nm">' + h(nama) + '</div></div></div>';
+    const blokTtd = function (pakai, judulTtd, nama, t, gbrTtd, stempel) {
+      gbrTtd = gbrTtd === undefined ? D.ttd : gbrTtd; stempel = stempel === undefined ? pakai : stempel;
+      return '<div class="ttdK">' + (t ? '<div>' + kotaTgl(t) + '</div>' : (t === false ? '<div>&nbsp;<br>&nbsp;</div>' : '')) + '<div class="blok">' + (stempel && D.stempel ? '<img class="st" src="' + h(D.stempel) + '" alt="">' : '') + h(judulTtd) +
+        '<div class="ruang">' + (pakai && gbrTtd ? '<img class="tt' + (gbrTtd === D.ttdSekretaris ? ' tts' : '') + '" src="' + h(gbrTtd) + '" alt="">' : '') + '</div><div class="nm">' + h(nama) + '</div></div></div>';
     };
+    // Notulis = sekretaris? → pakai nama lengkap & tanda tangan scan sekretaris
+    const nNama = function (x) { return String(x || '').toLowerCase().replace(/,.*$/, '').replace(/^(ust|ustadz|ustadzah|kh|drs?)\.?\s+/, '').trim(); };
+    const namaNotulis = namaStaf(R.NotulisID);
+    const notulisSek = !!(namaNotulis && D.sekretaris && (nNama(D.sekretaris).indexOf(nNama(namaNotulis)) >= 0 || nNama(namaNotulis).indexOf(nNama(D.sekretaris)) >= 0));
+    const blokNotulis = function (t) { return blokTtd(notulisSek, 'Notulis,', notulisSek ? D.sekretaris : (namaNotulis || '……………………'), t, notulisSek ? D.ttdSekretaris : '', false); };
     const info = '<table class="inf"><tr><td>Hari, tanggal</td><td>:</td><td>' + h(tglHari(R.Tanggal)) + '</td></tr><tr><td>Waktu</td><td>:</td><td>' + h(R.Mulai || '…') + ' WIB s.d. ' + h(R.Selesai || 'selesai') + '</td></tr><tr><td>Tempat</td><td>:</td><td>' + h(R.Tempat || '…') + '</td></tr>' +
       (jenis !== 'undangan' ? '<tr><td>Pimpinan rapat</td><td>:</td><td>' + h(R.PimpinanRapat || '…') + '</td></tr><tr><td>Notulis</td><td>:</td><td>' + h(namaStaf(R.NotulisID) || '…') + '</td></tr>' : '') + '</table>';
     let isi = '', judulDok = '';
@@ -2214,7 +2220,7 @@ function cetakDokRapat(jenis, R) {
         '<p><i>Assalamu’alaikum warahmatullahi wabarakatuh</i></p><p class="j">Alhamdulillah, segala puji bagi Allah ﷻ. Shalawat dan salam semoga tercurah kepada Nabi Muhammad ﷺ. Dengan hormat, kami mengundang Bapak/Ibu untuk menghadiri ' + h(R.Jenis.toLowerCase()) + ' yang insyaAllah dilaksanakan pada:</p>' + info +
         (R.Agenda.length ? '<p style="margin-bottom:1mm">dengan agenda:</p><ol class="ag">' + R.Agenda.map(function (a) { return '<li>' + h(a) + '</li>'; }).join('') + '</ol>' : '') +
         '<p class="j">Mengingat pentingnya acara tersebut, kami mohon Bapak/Ibu hadir tepat waktu. Atas perhatian dan kehadirannya kami ucapkan <i>jazakumullahu khairan</i>.</p><p><i>Wassalamu’alaikum warahmatullahi wabarakatuh</i></p>' +
-        blokTtd(true, D.jabatan + ',', D.pimpinan, null) +
+        '<div class="duaTtd">' + blokTtd(true, (D.jabatanSekretaris || 'Sekretaris') + ',', D.sekretaris || '……………………', null, D.ttdSekretaris, false) + blokTtd(true, D.jabatan + ',', D.pimpinan, null) + '</div>' +
         (R.peserta.length > 6 ? '<div class="pisah"></div><p><b>Lampiran undangan nomor ' + h(R.UndanganNomor || '……') + '</b><br>Daftar peserta ' + h(R.Judul) + '</p><table class="g"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th></tr></thead><tbody>' + R.peserta.map(function (p, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(p.Nama) + '</td><td>' + h(p.Jabatan) + '</td></tr>'; }).join('') + '</tbody></table>' : '');
     } else if (jenis === 'hadir') {
       judulDok = 'Daftar hadir ' + R.Judul;
@@ -2222,7 +2228,7 @@ function cetakDokRapat(jenis, R) {
         '<table class="g dh"><thead><tr><th style="width:9mm">No</th><th>Nama</th><th>Jabatan</th><th style="width:22mm">Kehadiran</th><th style="width:38mm">Tanda tangan</th></tr></thead><tbody>' +
         R.peserta.map(function (p, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(p.Nama) + '</td><td>' + h(p.Jabatan) + '</td><td class="c">' + h(p.Hadir || '') + '</td><td class="' + (i % 2 ? 'ttdKanan' : 'ttdKiri') + '">' + (i + 1) + '.</td></tr>'; }).join('') +
         Array.apply(null, Array(3)).map(function (_, k) { const i = R.peserta.length + k; return '<tr><td class="c">' + (i + 1) + '</td><td></td><td></td><td></td><td class="' + (i % 2 ? 'ttdKanan' : 'ttdKiri') + '">' + (i + 1) + '.</td></tr>'; }).join('') +
-        '</tbody></table>' + blokTtd(false, 'Notulis,', namaStaf(R.NotulisID) || '……………………', R.Tanggal);
+        '</tbody></table>' + blokNotulis(R.Tanggal);
     } else {
       judulDok = 'Notulen ' + R.Judul;
       const hit = { Hadir: 0, Izin: 0, Sakit: 0, Alpa: 0 }; R.peserta.forEach(function (p) { if (hit[p.Hadir] !== undefined) hit[p.Hadir]++; });
@@ -2234,7 +2240,7 @@ function cetakDokRapat(jenis, R) {
         '<h3>A. Agenda dan pembahasan</h3>' + (bahas.length ? bahas.map(function (b, i) { return '<div class="pb"><b>' + (i + 1) + '. ' + h(b.agenda) + '</b><div class="pre">' + (h(b.isi) || '-') + '</div></div>'; }).join('') : '<p>-</p>') +
         '<h3>B. Keputusan / kesimpulan</h3><div class="pre">' + (h(R.Keputusan) || '-') + '</div>' +
         '<h3>C. Tindak lanjut</h3>' + (R.tindakLanjut.length ? '<table class="g"><thead><tr><th style="width:9mm">No</th><th>Tugas</th><th>Penanggung jawab</th><th>Tenggat</th><th>Status</th></tr></thead><tbody>' + R.tindakLanjut.map(function (t, i) { return '<tr><td class="c">' + (i + 1) + '</td><td>' + h(t.Tugas) + '</td><td>' + h(t.PJNama) + '</td><td>' + h(t.Tenggat ? tgl(t.Tenggat) : '-') + '</td><td>' + h(t.Status) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>-</p>') +
-        '<div class="duaTtd"><div class="ttdK"><div>&nbsp;<br>&nbsp;</div><div class="blok">Notulis,<div class="ruang"></div><div class="nm">' + h(namaStaf(R.NotulisID) || '……………………') + '</div></div></div>' +
+        '<div class="duaTtd">' + blokNotulis(false) +
         (function () {
           // Scan tanda tangan hanya dipakai bila yang mengesahkan adalah pimpinan pemilik tanda tangan itu
           const pengesah = sah ? R.DisahkanOleh : D.pimpinan, n = function (x) { return String(x || '').toLowerCase().replace(/^(ust|ustadz|ustadzah|kh|drs?)\.?\s+/, '').trim(); };
@@ -2253,13 +2259,15 @@ function cetakDokRapat(jenis, R) {
       'p{margin:2mm 0}.j{text-align:justify}ol.ag{margin:0 0 2mm 12mm;padding-left:5mm}.jd{text-align:center;font-size:12.5pt;margin:0 0 4mm;line-height:1.35}h3{font-size:11pt;margin:5mm 0 1.5mm}.c{text-align:center}.pre{white-space:pre-wrap;text-align:justify}.pb{margin:0 0 2.5mm}' +
       'table.g{border-collapse:collapse;width:100%;font-size:10pt}table.g th,table.g td{border:1px solid #000;padding:1.2mm 1.6mm;vertical-align:top}table.g th{background:#eef3ef}table.dh td{height:10mm;vertical-align:middle}td.ttdKanan{padding-left:18mm!important}td.ttdKiri{padding-left:1.6mm}' +
       '.ttdK{width:80mm;margin:6mm 0 0 auto;text-align:center;line-height:1.35;white-space:pre-line}.blok{position:relative}.ruang{height:22mm;position:relative}.nm{font-weight:700;text-decoration:underline}' +
-      '.ttdK img.tt{position:absolute;left:50%;bottom:-8mm;transform:translateX(-50%);height:calc(100% + 9mm);max-width:72mm;object-fit:contain;z-index:2}.ttdK img.st{position:absolute;left:calc(50% - 37mm);top:3mm;width:31mm;height:31mm;object-fit:contain;opacity:.95;mix-blend-mode:multiply;z-index:3}' +
-      '.duaTtd{display:flex;justify-content:space-between;gap:8mm;break-inside:avoid}.duaTtd .ttdK{margin:6mm 0 0}.pisah{break-before:page;page-break-before:always;height:0}' +
+      '.ttdK img.tt{position:absolute;left:50%;bottom:-8mm;transform:translateX(-50%);height:calc(100% + 9mm);max-width:62mm;object-fit:contain;z-index:2}.ttdK img.st{position:absolute;left:calc(50% - 37mm);top:3mm;width:31mm;height:31mm;object-fit:contain;opacity:.95;mix-blend-mode:multiply;z-index:3}' +
+      '.ttdK img.tts{bottom:.5mm;height:calc(100% - 1mm)}.basah img.tt,.basah img.st{display:none}.duaTtd{display:flex;justify-content:space-between;gap:8mm;break-inside:avoid}.duaTtd .ttdK{margin:6mm 0 0}.pisah{break-before:page;page-break-before:always;height:0}' +
       '.draf{position:absolute;top:60mm;left:0;right:0;text-align:center;font:700 34pt Arial,sans-serif;color:rgba(200,40,40,.12);transform:rotate(-24deg);pointer-events:none}.ttdK,.duaTtd,tr{break-inside:avoid}' +
       '@media print{body{background:#fff}.alat{display:none}.hal{margin:0;box-shadow:none;width:auto;min-height:0;padding:0}}';
     w.document.open();
     w.document.write('<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>' + h(judulDok) + '</title><style>' + css + '</style></head><body>' +
-      '<div class="alat"><b>' + h(judulDok) + '</b><span style="opacity:.8">Kertas ' + (f4 ? 'F4' : 'A4') + '</span><button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
+      '<div class="alat"><b>' + h(judulDok) + '</b><span style="opacity:.8">Kertas ' + (f4 ? 'F4' : 'A4') + '</span>' +
+      (D.ttd || D.stempel || D.ttdSekretaris ? '<label style="display:flex;gap:6px;align-items:center;margin-left:12px;cursor:pointer"><input type="checkbox" checked onchange="document.body.classList.toggle(\'basah\',!this.checked)">Tampilkan tanda tangan & stempel scan</label><span style="opacity:.7;font-size:12px">(kosongkan centang untuk tanda tangan basah)</span>' : '') +
+      '<button onclick="window.print()">Cetak / Simpan PDF</button></div>' +
       '<div class="hal">' + htmlKop(D) + isi + '</div></body></html>');
     w.document.close();
   }).catch(function (e) { w.close(); toast(e.message, true); });
@@ -2502,16 +2510,18 @@ const ATUR = {
       '<div class="medan"><label for="cH">Koreksi tanggal Hijriah (hari)</label><select id="cH">' + [-2, -1, 0, 1, 2].map(function (n) { return '<option' + (String(n) === String(c.hijriOffset) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select><div class="ket">Hari ini: ' + h(hijriah(hariIni(), c.hijriOffset)) + ' H</div></div>' +
       '<div class="medan"><label for="cPJ">PJ Program Subsidi</label><input id="cPJ" value="' + h(c.pjSubsidi) + '"></div>' +
       '<div class="medan"><label for="cPH">HP PJ Subsidi</label><input id="cPH" value="' + h(c.hpPjSubsidi) + '"></div>' +
+      '<div class="medan"><label for="cSN">Nama sekretaris (penanda tangan)</label><input id="cSN" value="' + h(c.namaSekretaris) + '"></div>' +
+      '<div class="medan"><label for="cSJ">Jabatan sekretaris</label><input id="cSJ" value="' + h(c.jabatanSekretaris) + '" placeholder="Sekretaris"></div>' +
       '<div class="medan"><label for="cTN">Nama Admin TU</label><input id="cTN" value="' + h(c.namaTU) + '" placeholder="Admin TU"></div>' +
       '<div class="medan"><label for="cTH">HP / WA Admin TU</label><input id="cTH" value="' + h(c.hpTU) + '" placeholder="08…"><div class="ket">Nomor PJ Subsidi & Admin TU muncul sebagai tombol WhatsApp bagi wali yang baru mendaftar.</div></div></div>' +
       '<div class="baris" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="cS">Simpan</button></div></section>' +
-      '<section class="kartu"><h2>Gambar</h2><div class="grid">' + [['logo', 'Logo pondok (aplikasi, kop SK)'], ['ttd', 'Tanda tangan scan pimpinan (latar putih otomatis dibuat transparan)'], ['stempel', 'Stempel scan (latar putih otomatis dibuat transparan)']].map(function (g) {
+      '<section class="kartu"><h2>Gambar</h2><div class="grid">' + [['logo', 'Logo pondok (aplikasi, kop SK)'], ['ttd', 'Tanda tangan scan pimpinan (latar putih otomatis dibuat transparan)'], ['stempel', 'Stempel scan (latar putih otomatis dibuat transparan)'], ['ttdSekretaris', 'Tanda tangan scan sekretaris (latar putih otomatis dibuat transparan)']].map(function (g) {
         return '<div><div class="lb">' + g[1] + '</div><div style="height:90px;border:1px dashed #cfdcd3;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;background:#fafcfb" id="pv_' + g[0] + '"><span class="ket">memuat…</span></div><input type="file" accept="image/png,image/jpeg" data-aset="' + g[0] + '"></div>';
-      }).join('') + '</div><p class="ket">Gambar tanda tangan dan stempel hanya dipakai pada SK subsidi/beasiswa yang dicetak dari aplikasi.</p></section>';
-    el('cS').onclick = function () { simpanCfg({ namaLembaga: el('cN').value, kodeLembaga: el('cK').value, tahunAktif: el('cT').value, hijriOffset: el('cH').value, pjSubsidi: el('cPJ').value, hpPjSubsidi: el('cPH').value, namaTU: el('cTN').value, hpTU: el('cTH').value }); };
+      }).join('') + '</div><p class="ket">Tanda tangan & stempel pimpinan dipakai pada SK, undangan, dan notulen rapat. Tanda tangan sekretaris dipakai pada undangan rapat serta notulen & daftar hadir bila notulisnya sekretaris. Saat mencetak, tanda tangan scan bisa ditampilkan atau disembunyikan (untuk tanda tangan basah).</p></section>';
+    el('cS').onclick = function () { simpanCfg({ namaLembaga: el('cN').value, kodeLembaga: el('cK').value, tahunAktif: el('cT').value, hijriOffset: el('cH').value, pjSubsidi: el('cPJ').value, hpPjSubsidi: el('cPH').value, namaTU: el('cTN').value, hpTU: el('cTH').value, namaSekretaris: el('cSN').value, jabatanSekretaris: el('cSJ').value }); };
     const pv = function (k, d) { el('pv_' + k).innerHTML = d ? '<img src="' + h(d) + '" alt="" style="max-height:80px;max-width:100%">' : '<span class="ket">belum ada</span>'; };
     pv('logo', S.st.logo);
-    panggil('api', [S.token, 'dataSK', { IDs: [] }]).then(function (r) { if (r.ok) { pv('ttd', r.data.ttd); pv('stempel', r.data.stempel); } else { pv('ttd', ''); pv('stempel', ''); } });
+    panggil('api', [S.token, 'dataSK', { IDs: [] }]).then(function (r) { if (r.ok) { pv('ttd', r.data.ttd); pv('stempel', r.data.stempel); pv('ttdSekretaris', r.data.ttdSekretaris); } else { pv('ttd', ''); pv('stempel', ''); pv('ttdSekretaris', ''); } });
     el('isiAtur').querySelectorAll('[data-aset]').forEach(function (inp) {
       inp.onchange = function () { const f = inp.files[0]; if (!f) return; gambarKecil(f, inp.dataset.aset === 'logo' ? 512 : 700, inp.dataset.aset !== 'logo').then(function (d) { return aksiSt('simpanAset', { Kunci: inp.dataset.aset, Data: d }, 'Gambar disimpan.').then(function () { pv(inp.dataset.aset, d); if (inp.dataset.aset === 'logo') el('appLogo').src = d; }); }).catch(function (e) { toast(e.message, true); }); };
     });

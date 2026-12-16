@@ -9,7 +9,7 @@
  * ============================================================
  */
 
-const VERSI = 'PPAI-2.2';
+const VERSI = 'PPAI-2.3';
 const PERAN = ['Admin', 'Sekretaris', 'Pimpinan', 'Petugas Beasiswa', 'Kabid', 'Wali'];
 const PASSWORD_AWAL = 'alitisham123';
 const LAMA_SESI = 21600;          // 6 jam
@@ -101,6 +101,8 @@ const CONFIG_DEFAULT = {
   kategoriSurat: JSON.stringify(['Undangan', 'Pemberitahuan', 'Permohonan', 'Laporan', 'Lainnya']),
   hijriOffset: '1',
   pjSubsidi: 'Ust Gunarto',
+  namaSekretaris: 'Gunarto, S.Pd.I., M.S.I.',
+  jabatanSekretaris: 'Sekretaris',
   hpPjSubsidi: '0813-2850-0612',
   namaTU: 'Admin TU',
   hpTU: '',
@@ -201,7 +203,7 @@ const AKSI = {
 
   // Pengaturan & data induk (Admin)
   simpanConfig:      { peran: ['Admin'], tulis: true, f: simpanConfig_ },
-  simpanAset:        { peran: ['Admin'], tulis: true, f: function (d, u) { if (['logo', 'ttd', 'stempel'].indexOf(d.Kunci) < 0) throw galat_('Aset tidak dikenal.'); simpanAset_(d.Kunci, d.Data); catat_(u, 'Ubah gambar', 'Aset', d.Kunci); return state_(u); } },
+  simpanAset:        { peran: ['Admin'], tulis: true, f: function (d, u) { if (['logo', 'ttd', 'stempel', 'ttdSekretaris'].indexOf(d.Kunci) < 0) throw galat_('Aset tidak dikenal.'); simpanAset_(d.Kunci, d.Data); catat_(u, 'Ubah gambar', 'Aset', d.Kunci); return state_(u); } },
   simpanBidang:      { peran: ['Admin'], tulis: true, f: simpanBidang_ },
   hapusBidang:       { peran: ['Admin'], tulis: true, f: hapusBidang_ },
   simpanJenisSurat:  { peran: ['Admin'], tulis: true, f: simpanJenisSurat_ },
@@ -897,7 +899,7 @@ function dataSK_(d, u) {
       Kabupaten: is.Kabupaten || '', Provinsi: is.Provinsi || '',
       Bayar: Number(p.Ditetapkan) || 0, Subsidi: Math.max(0, (Number(p.SyahriyahNormal) || 0) - (Number(p.Ditetapkan) || 0)) };
   });
-  return { sk: sk, kop: Object.assign({}, KOP_DEFAULT, c.kop || {}), logo: ambilAset_('logo'), ttd: ambilAset_('ttd'), stempel: ambilAset_('stempel'),
+  return { sk: sk, kop: Object.assign({}, KOP_DEFAULT, c.kop || {}), logo: ambilAset_('logo'), ttd: ambilAset_('ttd'), stempel: ambilAset_('stempel'), ttdSekretaris: ambilAset_('ttdSekretaris'),
     hijriOffset: Number(c.hijriOffset) || 0, daftar: daftar };
 }
 
@@ -1926,7 +1928,8 @@ function selesaiTindakLanjut_(d, u) {
 function kopRapat_(d, u) {
   const c = configObj_(), sk = Object.assign({}, SK_DEFAULT, c.sk || {});
   return { kop: Object.assign({}, KOP_DEFAULT, c.kop || {}), logo: ambilAset_('logo'), ttd: ambilAset_('ttd'), stempel: ambilAset_('stempel'),
-    pimpinan: sk.pimpinan, jabatan: sk.jabatan, kota: sk.kota, kertas: sk.kertas, hijriOffset: c.hijriOffset, sekretaris: '' };
+    ttdSekretaris: ambilAset_('ttdSekretaris'), sekretaris: c.namaSekretaris || '', jabatanSekretaris: c.jabatanSekretaris || 'Sekretaris',
+    pimpinan: sk.pimpinan, jabatan: sk.jabatan, kota: sk.kota, kertas: sk.kertas, hijriOffset: c.hijriOffset };
 }
 function tglHariIndo_(tgl) {
   const B = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
