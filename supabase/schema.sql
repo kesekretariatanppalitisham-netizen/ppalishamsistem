@@ -59,7 +59,12 @@ as $$
         || array(select b.data->>'Nilai' from erapor_baris b where b.sheet = 'Config' and b.data->>'Kunci' = 'tahunAktif') as ids
   ), pilih as (
     select b.sheet, b.rid, b.urut, b.data from erapor_baris b
-     where b.sheet not in ('Pengajuan', 'Program', 'Monitoring', 'Log')
+     where b.sheet not in ('Pengajuan', 'Program', 'Monitoring', 'Log', 'Aset')
+    union all
+    -- Gambar (logo/ttd/stempel) hanya bila diminta: opsi.aset = true (semua) atau ["logo", ...]
+    select b.sheet, b.rid, b.urut, b.data from erapor_baris b
+     where b.sheet = 'Aset' and (opsi->'aset' = 'true'::jsonb
+        or (jsonb_typeof(opsi->'aset') = 'array' and b.data->>'Kunci' in (select jsonb_array_elements_text(opsi->'aset'))))
     union all
     select b.sheet, b.rid, b.urut, b.data from erapor_baris b
      where b.sheet = 'Pengajuan' and (coalesce((opsi->>'semua')::boolean, false) or b.data->>'PeriodeID' = any(array(select unnest(per.ids) from per)))

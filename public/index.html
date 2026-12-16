@@ -249,7 +249,7 @@ function aksiSt(nama, data, pesan) {
   return api(nama, data).then(function (st) { terapkan(st.state || st); if (pesan) toast(pesan); return st; })
     .catch(function (e) { toast(e.message, true); throw e; });
 }
-function terapkan(st) { if (st && st.saya) { S.st = st; gambarKerangka(); } }
+function terapkan(st) { if (st && st.saya) { if (!st.logo && S.st && S.st.logo) st.logo = S.st.logo; S.st = st; gambarKerangka(); } }
 
 function berkasApi(o) {
   jmlMuat++; el('muat').classList.remove('sembunyi');
@@ -2524,7 +2524,7 @@ const ATUR = {
     pv('logo', S.st.logo);
     panggil('api', [S.token, 'dataSK', { IDs: [] }]).then(function (r) { if (r.ok) { pv('ttd', r.data.ttd); pv('stempel', r.data.stempel); pv('ttdSekretaris', r.data.ttdSekretaris); } else { pv('ttd', ''); pv('stempel', ''); pv('ttdSekretaris', ''); } });
     el('isiAtur').querySelectorAll('[data-aset]').forEach(function (inp) {
-      inp.onchange = function () { const f = inp.files[0]; if (!f) return; gambarKecil(f, inp.dataset.aset === 'logo' ? 512 : 700, inp.dataset.aset !== 'logo').then(function (d) { return aksiSt('simpanAset', { Kunci: inp.dataset.aset, Data: d }, 'Gambar disimpan.').then(function () { pv(inp.dataset.aset, d); if (inp.dataset.aset === 'logo') el('appLogo').src = d; }); }).catch(function (e) { toast(e.message, true); }); };
+      inp.onchange = function () { const f = inp.files[0]; if (!f) return; gambarKecil(f, inp.dataset.aset === 'logo' ? 320 : 700, inp.dataset.aset !== 'logo').then(function (d) { return aksiSt('simpanAset', { Kunci: inp.dataset.aset, Data: d }, 'Gambar disimpan.').then(function () { pv(inp.dataset.aset, d); if (inp.dataset.aset === 'logo') el('appLogo').src = d; }); }).catch(function (e) { toast(e.message, true); }); };
     });
   },
   sk: function () {

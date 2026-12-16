@@ -103,3 +103,8 @@ Menu **Rapat → Rapat Pesantren**: jadwal/agenda, undangan (notifikasi, WA, PDF
 tercatat di Surat Keluar), daftar hadir (dicentang notulis, presensi mandiri lewat QR pada hari rapat, PDF tanda tangan),
 notulen (pembahasan per agenda, keputusan, tindak lanjut + PJ, lampiran), pengesahan pimpinan, dan cetak PDF notulen.
 Jenis rapat diatur di **Pengaturan → Daftar pilihan → Jenis rapat**. Tidak ada perubahan database Supabase.
+
+## Pembaruan PPAI-2.5: muat data lebih ringan
+Gambar (logo, tanda tangan, stempel) kini hanya dimuat saat diperlukan (masuk, cetak SK/undangan/notulen, pengaturan gambar).
+Urutan pemasangan: 1) timpa file di GitHub dan tunggu Vercel Ready; 2) jalankan sekali `supabase/perbarui-2.5-muat-ringan.sql`
+di Supabase → SQL Editor. Skrip hanya mengganti fungsi `erapor_muat_pp`; tabel dan data tidak berubah.
